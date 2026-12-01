@@ -16,10 +16,10 @@ android {
 
     defaultConfig {
         applicationId = "com.obsidian.music"
-        minSdk = 26
-        targetSdk = 35
-        versionCode = 6
-        versionName = "1.4.0"
+        minSdk = 36
+        targetSdk = 36
+        versionCode = 7
+        versionName = "2.0.0"
     }
 
     buildTypes {
@@ -64,6 +64,7 @@ dependencies {
     implementation(libs.androidx.media3.common)
 
     implementation(libs.androidx.palette)
+    implementation(libs.androidx.profileinstaller)
 
     // Real liquid-glass refraction, blur and vibrancy for the floating controls.
     implementation(libs.kyant.backdrop)

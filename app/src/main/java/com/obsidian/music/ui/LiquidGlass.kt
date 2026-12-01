@@ -1,6 +1,5 @@
 package com.obsidian.music.ui
 
-import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
@@ -13,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -21,6 +21,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -34,11 +36,11 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import kotlinx.coroutines.launch
 
-/** Real refraction needs runtime shaders (Android 13+). Older phones get frosted obsidian glass. */
-val TrueGlassSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-
 /** The layer every floating glass element on the current screen refracts. */
 val LocalGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/** Phone tilt in -1..1 on both axes. When set, the catch-light on glass slides as the phone moves. */
+val LocalGlassTilt = compositionLocalOf<(() -> Offset)?> { null }
 
 /** Optical presets. Thicker glass bends more light at its rim; heavier frost keeps text readable. */
 enum class GlassStyle(
@@ -49,30 +51,41 @@ enum class GlassStyle(
     val aberration: Boolean,
 ) {
     /** Small pills and round buttons that float over the list. */
-    Pill(blur = 6.dp, refractionHeight = 14.dp, refractionAmount = 26.dp, surface = 0.30f, aberration = true),
+    Pill(blur = 4.dp, refractionHeight = 14.dp, refractionAmount = 26.dp, surface = 0.30f, aberration = true),
 
     /** Mini player and menus: frosted enough that nothing behind competes with their text. */
-    Panel(blur = 18.dp, refractionHeight = 18.dp, refractionAmount = 32.dp, surface = 0.50f, aberration = true),
+    Panel(blur = 14.dp, refractionHeight = 18.dp, refractionAmount = 32.dp, surface = 0.50f, aberration = true),
 
     /** Thick lens for the big play button and the player deck. */
     Lens(blur = 3.dp, refractionHeight = 22.dp, refractionAmount = 40.dp, surface = 0.16f, aberration = true),
 
     /** Bottom sheets over the player: heavy frost, gentle rim. */
-    Sheet(blur = 26.dp, refractionHeight = 20.dp, refractionAmount = 30.dp, surface = 0.58f, aberration = false),
+    Sheet(blur = 20.dp, refractionHeight = 20.dp, refractionAmount = 30.dp, surface = 0.58f, aberration = false),
 
     /** Seek thumb: clear glass that magnifies the bar beneath it. */
     Thumb(blur = 0.5.dp, refractionHeight = 8.dp, refractionAmount = 18.dp, surface = 0f, aberration = true),
 }
 
-/** Specular rim: a bright top-left catch-light that fades around the edge, with a faint lower glint. */
-private fun rimBrush(strength: Float, accent: Color): Brush = Brush.linearGradient(
-    0f to Color.White.copy(alpha = 0.55f * strength),
-    0.32f to Color.White.copy(alpha = 0.10f * strength),
-    0.68f to accent.copy(alpha = 0.16f * strength),
-    1f to Color.White.copy(alpha = 0.30f * strength),
-    start = Offset.Zero,
-    end = Offset.Infinite,
-)
+/**
+ * Specular rim: a bright top-left catch-light that fades around the edge, with a faint lower
+ * glint. [tilt] slides the light across the glass as the phone moves, like a real lens.
+ */
+private fun Modifier.specularRim(shape: Shape, strength: Float, accent: Color, tilt: (() -> Offset)?): Modifier =
+    drawWithContent {
+        drawContent()
+        val t = tilt?.invoke() ?: Offset.Zero
+        val dx = size.width * 0.55f * t.x
+        val dy = size.height * 0.55f * t.y
+        val brush = Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.55f * strength),
+            0.32f to Color.White.copy(alpha = 0.10f * strength),
+            0.68f to accent.copy(alpha = 0.16f * strength),
+            1f to Color.White.copy(alpha = 0.30f * strength),
+            start = Offset(dx, dy),
+            end = Offset(size.width + dx, size.height + dy),
+        )
+        drawOutline(shape.createOutline(size, layoutDirection, this), brush, style = Stroke(1.dp.toPx()))
+    }
 
 private val sheen = Brush.verticalGradient(
     0f to Color.White.copy(alpha = 0.10f),
@@ -96,43 +109,35 @@ fun Modifier.liquidGlass(
     press: () -> Float = { 0f },
     backdrop: Backdrop? = null,
 ): Modifier = composed {
-    val source = backdrop ?: LocalGlassBackdrop.current
-    val rimBrush = remember(rim, tint) { rimBrush(rim, if (tint == Color.Transparent) Color.White else tint) }
-    if (source == null || !TrueGlassSupported) {
-        this
-            .graphicsLayer {
-                val s = 1f + 0.06f * press()
-                scaleX = s; scaleY = s
-            }
-            .glassPanel(shape, tint = if (tint == Color.Transparent) Obsidian.Accent else tint, tintAlpha = 0.10f + tintAlpha * 0.6f)
-    } else {
-        this
-            .drawBackdrop(
-                backdrop = source,
-                shape = { shape },
-                effects = {
-                    vibrancy()
-                    blur(style.blur.toPx())
-                    lens(
-                        refractionHeight = style.refractionHeight.toPx(),
-                        refractionAmount = style.refractionAmount.toPx(),
-                        chromaticAberration = style.aberration,
-                    )
-                },
-                layerBlock = {
-                    val p = press()
-                    // A drop bulges a little wider than it grows tall.
-                    scaleX = 1f + 0.075f * p
-                    scaleY = 1f + 0.055f * p
-                },
-                onDrawSurface = {
-                    drawRect(Obsidian.Ink.copy(alpha = style.surface))
-                    if (tintAlpha > 0f) drawRect(tint.copy(alpha = tintAlpha))
-                    drawRect(sheen)
-                },
-            )
-            .border(1.dp, rimBrush, shape)
-    }
+    val source = backdrop ?: LocalGlassBackdrop.current ?: return@composed this
+    val tilt = LocalGlassTilt.current
+    val accent = if (tint == Color.Transparent) Color.White else tint
+    this
+        .drawBackdrop(
+            backdrop = source,
+            shape = { shape },
+            effects = {
+                vibrancy()
+                blur(style.blur.toPx())
+                lens(
+                    refractionHeight = style.refractionHeight.toPx(),
+                    refractionAmount = style.refractionAmount.toPx(),
+                    chromaticAberration = style.aberration,
+                )
+            },
+            layerBlock = {
+                val p = press()
+                // A drop bulges a little wider than it grows tall.
+                scaleX = 1f + 0.075f * p
+                scaleY = 1f + 0.055f * p
+            },
+            onDrawSurface = {
+                drawRect(Obsidian.Ink.copy(alpha = style.surface))
+                if (tintAlpha > 0f) drawRect(tint.copy(alpha = tintAlpha))
+                drawRect(sheen)
+            },
+        )
+        .specularRim(shape, rim, accent, tilt)
 }
 
 /**
@@ -167,7 +172,7 @@ fun Modifier.liquidClickable(
             scope.launch { anim.animateTo(0f, up) }
             if (release != null) {
                 release.consume()
-                if (haptic) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (haptic) haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                 latest.value()
             }
         }

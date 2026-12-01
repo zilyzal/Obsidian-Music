@@ -2,9 +2,6 @@ package com.obsidian.music.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
-import android.os.Build
 import android.util.LruCache
 import android.util.Size
 import androidx.compose.animation.Crossfade
@@ -45,6 +42,7 @@ import kotlinx.coroutines.withContext
 object ArtworkLoader {
     private const val SMALL_PX = 192
     private const val LARGE_PX = 720
+    private const val AMBIENT_PX = 32
 
     private fun bytesCache(maxBytes: Int) = object : LruCache<Long, Bitmap>(maxBytes) {
         override fun sizeOf(key: Long, value: Bitmap): Int = value.byteCount
@@ -52,6 +50,8 @@ object ArtworkLoader {
 
     private val smallCache = bytesCache(12 * 1024 * 1024)
     private val largeCache = bytesCache(16 * 1024 * 1024)
+    /** Tiny covers for the player background; a few KB each, so a count limit is enough. */
+    private val ambientCache = LruCache<Long, Bitmap>(24)
     private val smallMisses = HashSet<Long>()
     private val largeMisses = HashSet<Long>()
     private val accents = HashMap<Long, Color>()
@@ -66,6 +66,26 @@ object ArtworkLoader {
 
     suspend fun large(context: Context, track: Track): Bitmap? =
         load(context, track, LARGE_PX, largeCache, largeMisses)
+
+    /**
+     * A 32 px copy of the cover. Drawn stretched over the whole screen it reads as a soft blur,
+     * so the player background costs one texture draw instead of a live blur shader.
+     */
+    suspend fun ambient(context: Context, track: Track): Bitmap? {
+        val k = key(track)
+        ambientCache.get(k)?.let { return it }
+        val source = large(context, track) ?: small(context, track) ?: return null
+        val tiny = withContext(Dispatchers.Default) {
+            // Halve repeatedly so every source pixel is averaged in, instead of a few being sampled.
+            var b = source
+            while (b.width > AMBIENT_PX * 2 && b.height > AMBIENT_PX * 2) {
+                b = Bitmap.createScaledBitmap(b, b.width / 2, b.height / 2, true)
+            }
+            Bitmap.createScaledBitmap(b, AMBIENT_PX, AMBIENT_PX, true)
+        }
+        ambientCache.put(k, tiny)
+        return tiny
+    }
 
     /** Accent colour taken from the cover. Computed only for the song that is playing. */
     suspend fun accent(context: Context, track: Track): Color? {
@@ -109,33 +129,8 @@ object ArtworkLoader {
         return bmp
     }
 
-    private fun decode(context: Context, track: Track, px: Int): Bitmap? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val thumb = runCatching {
-                context.contentResolver.loadThumbnail(track.uri, Size(px, px), null)
-            }.getOrNull()
-            if (thumb != null) return thumb
-        }
-        return runCatching {
-            val r = MediaMetadataRetriever()
-            try {
-                r.setDataSource(context, track.uri)
-                r.embeddedPicture?.let { bytes -> decodeSampled(bytes, px) }
-            } finally {
-                r.release()
-            }
-        }.getOrNull()
-    }
-
-    /** Decodes embedded art at the smallest power-of-two scale that is still at least [px]. */
-    private fun decodeSampled(bytes: ByteArray, px: Int): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        var sample = 1
-        while (bounds.outWidth / (sample * 2) >= px && bounds.outHeight / (sample * 2) >= px) sample *= 2
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-    }
+    private fun decode(context: Context, track: Track, px: Int): Bitmap? =
+        runCatching { context.contentResolver.loadThumbnail(track.uri, Size(px, px), null) }.getOrNull()
 }
 
 @Composable

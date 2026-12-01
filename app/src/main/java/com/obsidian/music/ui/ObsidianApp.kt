@@ -9,7 +9,6 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.obsidian.music.data.LibraryView
+import com.obsidian.music.data.Track
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -76,9 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.obsidian.music.PlayerViewModel
 
-private val audioPermission =
-    if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
-    else Manifest.permission.READ_EXTERNAL_STORAGE
+private const val audioPermission = Manifest.permission.READ_MEDIA_AUDIO
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -118,6 +116,9 @@ fun ObsidianApp(vm: PlayerViewModel) {
         if (hasAudio) vm.loadLibrary()
     }
 
+    // Remember what was playing whenever the app leaves the screen.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.saveSession() }
+
     // Position ticks only while a song is playing and the screen is visible.
     LaunchedEffect(state.isPlaying, state.current?.id) {
         position = vm.currentPositionMs()
@@ -129,12 +130,23 @@ fun ObsidianApp(vm: PlayerViewModel) {
     }
 
     var searchOpen by remember { mutableStateOf(false) }
+    // The song whose long-press menu is open. The full player handles its own back gesture.
+    var menuTrack by remember { mutableStateOf<Track?>(null) }
 
-    BackHandler(enabled = expanded) { expanded = false }
     BackHandler(enabled = !expanded && menuOpen) { menuOpen = false }
     BackHandler(enabled = !expanded && !menuOpen && searchOpen) {
         searchOpen = false
         vm.setQuery("")
+    }
+    BackHandler(enabled = menuTrack != null) { menuTrack = null }
+
+    fun share(t: Track) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "audio/*"
+            putExtra(Intent.EXTRA_STREAM, t.uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, "Share ${t.title}"))
     }
 
     val accent = rememberAccent(state.current)
@@ -158,9 +170,9 @@ fun ObsidianApp(vm: PlayerViewModel) {
                             // Notifications are what lets the media notification show on Android 13+.
                             val wanted = buildList {
                                 add(audioPermission)
-                                if (Build.VERSION.SDK_INT >= 33 &&
-                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                                ) add(Manifest.permission.POST_NOTIFICATIONS)
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                    add(Manifest.permission.POST_NOTIFICATIONS)
+                                }
                             }
                             permissionLauncher.launch(wanted.toTypedArray())
                         }
@@ -182,13 +194,14 @@ fun ObsidianApp(vm: PlayerViewModel) {
                             body = "Add some songs to your phone and they'll show up here, newest first.",
                             accent = accent,
                             actionLabel = "Scan again",
-                            onAction = vm::loadLibrary,
+                            onAction = vm::rescan,
                         )
                     }
 
                     else -> HomeList(
                         library = state.library,
                         favorites = state.favorites,
+                        stats = state.stats,
                         view = state.view,
                         query = state.query,
                         current = current,
@@ -199,7 +212,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                             if (searchOpen) keyboard?.hide()
                             vm.play(t)
                         },
-                        onPlayNext = vm::playNext,
+                        onMenu = { menuTrack = it },
                         onBrowseLatest = { vm.setView(LibraryView.LATEST) },
                     )
                 }
@@ -363,6 +376,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                                 sleepAtMs = state.sleepAtMs,
                                 sleepAfterSong = state.sleepAfterSong,
                                 onSeek = { ms -> vm.seekTo(ms); position = ms },
+                                onSeekBy = vm::seekBy,
                                 onToggle = vm::togglePlayPause,
                                 onNext = vm::next,
                                 onPrevious = vm::previous,
@@ -378,6 +392,18 @@ fun ObsidianApp(vm: PlayerViewModel) {
                         }
                     }
                 }
+
+                // Long-press menu for a song in the list.
+                TrackMenu(
+                    track = menuTrack,
+                    favorite = menuTrack?.let { it.id in state.favorites } ?: false,
+                    accent = accent,
+                    onPlayNext = vm::playNext,
+                    onQueueEnd = vm::addToQueue,
+                    onFavorite = vm::toggleFavorite,
+                    onShare = ::share,
+                    onDismiss = { menuTrack = null },
+                )
 
                 // Glass toast ("Playing next: ...") that drops in from the top.
                 val toast = state.toast

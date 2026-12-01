@@ -5,8 +5,9 @@ coreKtx = "1.15.0"
 lifecycle = "2.8.7"
 activityCompose = "1.9.3"
 composeBom = "2026.02.00"
-media3 = "1.5.1"
+media3 = "1.11.1"
 palette = "1.0.0"
+profileinstaller = "1.4.1"
 backdrop = "1.0.6"
 
 [libraries]
@@ -23,6 +24,7 @@ androidx-compose-icons = { group = "androidx.compose.material", name = "material
 androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
 androidx-media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3" }
 androidx-media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 androidx-palette = { group = "androidx.palette", name = "palette-ktx", version.ref = "palette" }
 kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
 

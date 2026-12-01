@@ -3,12 +3,12 @@
 <h1 align="center">Obsidian Music</h1>
 
 <p align="center">
-  A simple, beautiful local music player for Android with a true liquid-glass interface.<br>
+  A simple, beautiful local music player with a true liquid-glass interface, built for Android 16.<br>
   It plays the songs already on your phone, newest first, and stays out of your way.
 </p>
 
 <p align="center">
-  <a href="https://github.com/zilyzal/Obsidian-Music/releases/download/1.4.0/ObsidianMusic.apk"><b>Download the APK</b></a>
+  <a href="https://github.com/zilyzal/Obsidian-Music/releases/download/2.0.0/ObsidianMusic.apk"><b>Download the APK</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/zilyzal/Obsidian-Music/releases">All releases</a>
 </p>
@@ -18,7 +18,7 @@
 1. Open the download link above on your phone and tap the file when it finishes.
 2. Android asks once to allow installs from your browser. Allow it.
 3. If Play Protect warns about an unknown developer, choose **Install anyway** (the APK is signed with a debug key).
-4. Open Obsidian Music and allow access to your audio files and notifications.
+4. Open Obsidian Music and allow access to your audio files and notifications. (Requires Android 16.)
 
 ## Features
 
@@ -28,8 +28,12 @@
 - **Shuffle** from the home screen or the player; skips and auto-advance follow the shuffled order.
 - **Auto-next**: a song ends, the next one starts. The queue loops at the end.
 - **Background playback**, **lockscreen controls**, and a **media notification** (play/pause, next, previous, seek) via a Media3 `MediaSessionService`. Headset and Bluetooth buttons work too.
-- **Search** titles, artists and albums; **Up Next** queue; long-press for **Play next**; **repeat one**; **sleep timer**.
-- **True liquid glass** (Android 13+): floating controls refract, blur and saturate what's behind them, with a specular rim; frosted fallback on older phones.
+- **Search** titles, artists and albums; **Up Next** queue; **repeat one**; **sleep timer**.
+- **Song menu**: long-press for Play next, Add to queue, Favorite and Share.
+- **More views**: Recently played, Most played and A to Z.
+- **Resumes** your last queue and position when you reopen the app.
+- **Predictive back**: swipe back and the player shrinks toward the mini player.
+- **True liquid glass**: floating controls refract, blur and saturate what's behind them, with a specular rim whose catch-light slides as you tilt the phone.
 - **Glass UI** over a dark obsidian base, set in Sora and Manrope. Glow and accent colours follow the current album art.
 - **Fluid motion**: glass that swells under your finger, the cover flying from the mini player into the full player, swipe the cover or the mini player to skip, a glass seek thumb that magnifies the bar, springy menus and view cross-dissolves.
 - **Clear first launch**: a short screen explains the two permissions before Android asks for them.
@@ -50,11 +54,11 @@ The app icon source is `docs/logo.png`; the launcher icon lives in `app/src/main
 
 GitHub Actions builds the release APK on every push to `main` (see the **Actions** tab, artifact `ObsidianMusic-release`). Push any tag (for example `1.1.0`) and a new GitHub release is created with the APK attached; its description comes from `release-notes/<tag>.md`. To refresh the APK on an existing release, run the workflow manually and enter its tag name.
 
-Minimum Android version: 8.0 (API 26). Target: Android 15 (API 35).
+Android 16 (API 36) only. It is tuned for the Redmi Note 14S (Helio G99 Ultra) and has no compatibility fallbacks for older versions.
 
 ## Stack
 
-Kotlin, Jetpack Compose, Material 3 (theme only), AndroidX Media3 (ExoPlayer + MediaSession), AndroidX Palette, [Kyant Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) for liquid glass.
+Kotlin, Jetpack Compose, Material 3 (theme only), AndroidX Media3 1.11 (ExoPlayer + MediaSession), AndroidX Palette, [Kyant Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) for liquid glass.
 
 ## Project layout
 
@@ -74,7 +78,7 @@ release-notes/             One markdown file per release tag
 
 | Permission | Why |
 | --- | --- |
-| `READ_MEDIA_AUDIO` / `READ_EXTERNAL_STORAGE` (Android 12 and below) | Find your music |
-| `POST_NOTIFICATIONS` (Android 13+) | Show the playback notification |
+| `READ_MEDIA_AUDIO` | Find your music |
+| `POST_NOTIFICATIONS` | Show the playback notification |
 | `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Keep playing with the screen off |
 | `WAKE_LOCK` | Keep the CPU awake only while playing |

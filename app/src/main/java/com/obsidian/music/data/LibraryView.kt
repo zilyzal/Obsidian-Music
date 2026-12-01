@@ -4,14 +4,20 @@ package com.obsidian.music.data
 enum class LibraryView(val label: String) {
     LATEST("Latest"),
     FAVORITES("Favorites"),
+    RECENT("Recently played"),
+    MOST_PLAYED("Most played"),
+    AZ("A to Z"),
     OLDEST("Oldest"),
     LONGEST("Longest"),
 }
 
 /** The library arrives newest-first from MediaStore, so LATEST needs no work. */
-fun List<Track>.arranged(view: LibraryView, favorites: Set<Long>): List<Track> = when (view) {
+fun List<Track>.arranged(view: LibraryView, favorites: Set<Long>, stats: PlayStats): List<Track> = when (view) {
     LibraryView.LATEST -> this
     LibraryView.FAVORITES -> filter { it.id in favorites }
+    LibraryView.RECENT -> filter { it.id in stats.lastPlayed }.sortedByDescending { stats.lastPlayed[it.id] }
+    LibraryView.MOST_PLAYED -> filter { (stats.counts[it.id] ?: 0) > 0 }.sortedByDescending { stats.counts[it.id] ?: 0 }
+    LibraryView.AZ -> sortedBy { it.title.lowercase() }
     LibraryView.OLDEST -> reversed()
     LibraryView.LONGEST -> sortedByDescending { it.durationMs }
 }

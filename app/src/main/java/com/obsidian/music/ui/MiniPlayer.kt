@@ -89,7 +89,7 @@ fun MiniPlayer(
                 onDragStopped = { v ->
                     val go = swipe.value
                     if (abs(go) > threshold || abs(v) > 2400f) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
                         val dir = if ((if (abs(go) > threshold) go else v) < 0) -1f else 1f
                         swipe.animateTo(dir * travel, tween(140))
                         if (dir < 0) onNext() else onPrevious()

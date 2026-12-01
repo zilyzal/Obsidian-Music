@@ -55,12 +55,16 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -89,6 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.obsidian.music.data.LibraryView
+import com.obsidian.music.data.PlayStats
 import com.obsidian.music.data.Track
 import com.obsidian.music.data.arranged
 import com.obsidian.music.data.matching
@@ -108,6 +113,7 @@ val TopBarHeight = 44.dp
 fun HomeList(
     library: List<Track>,
     favorites: Set<Long>,
+    stats: PlayStats,
     view: LibraryView,
     query: String,
     current: Track?,
@@ -115,7 +121,7 @@ fun HomeList(
     accent: Color,
     bottomPadding: Dp,
     onPlay: (Track) -> Unit,
-    onPlayNext: (Track) -> Unit,
+    onMenu: (Track) -> Unit,
     onBrowseLatest: () -> Unit,
 ) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -131,7 +137,7 @@ fun HomeList(
         },
         label = "viewSwitch",
     ) { v ->
-        val tracks = remember(library, favorites, v, query) { library.arranged(v, favorites).matching(query) }
+        val tracks = remember(library, favorites, stats, v, query) { library.arranged(v, favorites, stats).matching(query) }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 14.dp, bottom = bottom + bottomPadding + 16.dp),
@@ -140,11 +146,17 @@ fun HomeList(
             if (tracks.isEmpty()) {
                 item(key = "empty", contentType = "empty") {
                     val searching = query.isNotBlank()
+                    val (icon, title, body) = when {
+                        searching -> Triple(Icons.Rounded.SearchOff, "No matches", "Nothing in ${v.label} matches “${query.trim()}”.")
+                        v == LibraryView.FAVORITES -> Triple(Icons.Rounded.Star, "Nothing starred yet", "Open a song's player and tap the star to keep it here.")
+                        v == LibraryView.RECENT || v == LibraryView.MOST_PLAYED ->
+                            Triple(Icons.Rounded.PlayCircle, "Nothing played yet", "Songs you listen to show up here.")
+                        else -> Triple(Icons.Rounded.MusicNote, "No songs", "There is nothing in this view.")
+                    }
                     StateCard(
-                        icon = if (searching) Icons.Rounded.SearchOff else Icons.Rounded.Star,
-                        title = if (searching) "No matches" else "Nothing starred yet",
-                        body = if (searching) "Nothing in ${v.label} matches “${query.trim()}”."
-                        else "Open a song's player and tap the star to keep it here.",
+                        icon = icon,
+                        title = title,
+                        body = body,
                         accent = accent,
                         actionLabel = if (searching) null else "Browse Latest",
                         onAction = if (searching) null else onBrowseLatest,
@@ -165,7 +177,7 @@ fun HomeList(
                     isPlaying = isPlaying && isCurrent,
                     accent = if (isCurrent) accent else Obsidian.Accent,
                     onClick = { onPlay(track) },
-                    onLongClick = { onPlayNext(track) },
+                    onLongClick = { onMenu(track) },
                     modifier = Modifier.animateItem(
                         fadeInSpec = tween(220),
                         placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
@@ -451,6 +463,9 @@ private fun MenuRow(view: LibraryView, selected: Boolean, accent: Color, onClick
 private fun LibraryView.icon(): ImageVector = when (this) {
     LibraryView.LATEST -> Icons.Rounded.Schedule
     LibraryView.FAVORITES -> Icons.Rounded.Star
+    LibraryView.RECENT -> Icons.Rounded.PlayCircle
+    LibraryView.MOST_PLAYED -> Icons.Rounded.Whatshot
+    LibraryView.AZ -> Icons.Rounded.SortByAlpha
     LibraryView.OLDEST -> Icons.Rounded.History
     LibraryView.LONGEST -> Icons.Rounded.Timer
 }
@@ -531,6 +546,7 @@ private fun TrackRow(
 /** Three-bar equalizer. Animates only while this row is the playing song. */
 @Composable
 private fun Equalizer(playing: Boolean, color: Color) {
+    val transition = if (playing) rememberInfiniteTransition(label = "eq") else null
     Row(
         Modifier
             .height(18.dp)
@@ -538,29 +554,29 @@ private fun Equalizer(playing: Boolean, color: Color) {
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
-        if (playing) {
-            val t = rememberInfiniteTransition(label = "eq")
-            listOf(420, 560, 340).forEachIndexed { i, ms ->
-                val h by t.animateFloat(
-                    initialValue = 0.25f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(tween(ms, easing = LinearEasing), RepeatMode.Reverse),
-                    label = "bar$i",
-                )
-                Bar(h, color)
-            }
-        } else {
-            repeat(3) { Bar(0.35f, color) }
+        listOf(420, 560, 340).forEachIndexed { i, ms ->
+            val h = transition?.animateFloat(
+                initialValue = 0.25f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(ms, easing = LinearEasing), RepeatMode.Reverse),
+                label = "bar$i",
+            )
+            // The height is read while drawing, so the bars move without recomposing anything.
+            Bar({ h?.value ?: 0.35f }, color)
         }
     }
 }
 
 @Composable
-private fun Bar(fraction: Float, color: Color) {
+private fun Bar(fraction: () -> Float, color: Color) {
     Box(
         Modifier
             .width(4.dp)
-            .fillMaxHeight(fraction)
+            .fillMaxHeight()
+            .graphicsLayer {
+                scaleY = fraction()
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            }
             .clip(RoundedCornerShape(2.dp))
             .background(Brush.verticalGradient(listOf(Color.White, color)))
     )

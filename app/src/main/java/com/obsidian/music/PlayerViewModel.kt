@@ -16,10 +16,15 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.obsidian.music.data.FavoritesStore
 import com.obsidian.music.data.LibraryView
 import com.obsidian.music.data.MusicRepository
+import com.obsidian.music.data.PlayStats
+import com.obsidian.music.data.PlayStatsStore
+import com.obsidian.music.data.SavedSession
+import com.obsidian.music.data.SessionStore
 import com.obsidian.music.data.Track
 import com.obsidian.music.data.arranged
 import com.obsidian.music.data.matching
 import com.obsidian.music.playback.PlaybackService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class PlayerUiState(
     val loading: Boolean = true,
@@ -36,6 +42,7 @@ data class PlayerUiState(
     val tracks: List<Track> = emptyList(),
     val view: LibraryView = LibraryView.LATEST,
     val favorites: Set<Long> = emptySet(),
+    val stats: PlayStats = PlayStats(),
     val current: Track? = null,
     val isPlaying: Boolean = false,
     val shuffle: Boolean = false,
@@ -59,13 +66,15 @@ data class PlayerUiState(
         library: List<Track> = this.library,
         view: LibraryView = this.view,
         favorites: Set<Long> = this.favorites,
+        stats: PlayStats = this.stats,
         query: String = this.query,
     ): PlayerUiState = copy(
         library = library,
         view = view,
         favorites = favorites,
+        stats = stats,
         query = query,
-        tracks = library.arranged(view, favorites).matching(query),
+        tracks = library.arranged(view, favorites, stats).matching(query),
     )
 }
 
@@ -77,8 +86,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repository = MusicRepository(app)
     private val favoritesStore = FavoritesStore(app)
+    private val statsStore = PlayStatsStore(app)
+    private val sessionStore = SessionStore(app)
 
-    private val _state = MutableStateFlow(PlayerUiState(favorites = favoritesStore.load()))
+    private val _state = MutableStateFlow(
+        PlayerUiState(favorites = favoritesStore.load(), stats = statsStore.load())
+    )
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -92,12 +105,25 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private var sleepJob: Job? = null
 
+    /** MediaStore generation of the last scan, so an unchanged library is not queried again. */
+    private var lastGeneration = -1L
+
+    private var restored = false
+    private var countJob: Job? = null
+    private var countedId = -1L
+
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             syncFromPlayer(player)
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED)) {
+                scheduleCount(player)
+                saveSession()
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            countedId = -1L
+
             // "End of song" sleep: the song finished on its own, so stop before the next one plays.
             if (_state.value.sleepAfterSong &&
                 (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
@@ -116,13 +142,22 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val c = runCatching { future.get() }.getOrNull() ?: return@addListener
                 controller = c
                 c.addListener(playerListener)
+                restoreSessionIfNeeded()
                 syncFromPlayer(c)
             }, ContextCompat.getMainExecutor(app))
         }
     }
 
+    /** Scans again even if the system says nothing changed. */
+    fun rescan() {
+        lastGeneration = -1L
+        loadLibrary()
+    }
+
     fun loadLibrary() {
         viewModelScope.launch {
+            val generation = withContext(Dispatchers.IO) { repository.libraryGeneration() }
+            if (generation != -1L && generation == lastGeneration && _state.value.library.isNotEmpty()) return@launch
             // Only show the spinner on first load; refreshes on resume stay silent.
             _state.update { it.copy(loading = it.library.isEmpty()) }
             val library = runCatching { repository.loadTracks() }.getOrNull()
@@ -131,9 +166,71 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(loading = false) }
                 return@launch
             }
+            lastGeneration = generation
             libraryById = library.associateBy { it.id }
             _state.update { it.arrangedWith(library = library).copy(loading = false) }
+            restoreSessionIfNeeded()
             controller?.let { syncFromPlayer(it) }
+        }
+    }
+
+    /** Puts the last queue back, paused, the first time the library and the player are both ready. */
+    private fun restoreSessionIfNeeded() {
+        val c = controller ?: return
+        if (restored || libraryById.isEmpty()) return
+        restored = true
+        // The service is already playing something (app reopened while music runs): leave it alone.
+        if (c.mediaItemCount > 0) return
+        val saved = sessionStore.load() ?: return
+        val tracks = saved.ids.mapNotNull { libraryById[it] }
+        if (tracks.isEmpty()) return
+        val wantedId = saved.ids.getOrNull(saved.index)
+        val index = tracks.indexOfFirst { it.id == wantedId }
+        c.shuffleModeEnabled = saved.shuffle
+        c.repeatMode = if (saved.repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
+        c.setMediaItems(tracks.map(::toMediaItem), index.coerceAtLeast(0), if (index >= 0) saved.positionMs else 0L)
+        queueIds = tracks.map { it.id }
+        c.prepare()
+        _state.update { it.copy(playingFrom = saved.from) }
+    }
+
+    /** Remembers the queue and position; called when playback changes and when the app stops. */
+    fun saveSession() {
+        val c = controller ?: return
+        val count = c.mediaItemCount
+        if (count == 0) return
+        val ids = ArrayList<Long>(count)
+        for (i in 0 until count) c.getMediaItemAt(i).mediaId.toLongOrNull()?.let(ids::add)
+        if (ids.isEmpty()) return
+        sessionStore.save(
+            SavedSession(
+                ids = ids,
+                index = c.currentMediaItemIndex,
+                positionMs = c.currentPosition,
+                shuffle = c.shuffleModeEnabled,
+                repeatOne = c.repeatMode == Player.REPEAT_MODE_ONE,
+                from = _state.value.playingFrom,
+            )
+        )
+    }
+
+    /** A song counts as played once it has been heard for 15 seconds. */
+    private fun scheduleCount(p: Player) {
+        val id = p.currentMediaItem?.mediaId?.toLongOrNull()
+        if (!p.isPlaying || id == null) {
+            countJob?.cancel()
+            return
+        }
+        if (id == countedId) return
+        countJob?.cancel()
+        countJob = viewModelScope.launch {
+            delay(15_000L)
+            val c = controller ?: return@launch
+            if (c.isPlaying && c.currentMediaItem?.mediaId?.toLongOrNull() == id) {
+                countedId = id
+                val next = statsStore.record(id, _state.value.stats)
+                _state.update { it.arrangedWith(stats = next) }
+            }
         }
     }
 
@@ -186,6 +283,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // The queue no longer matches any list on screen; the next tap on a row rebuilds it.
         queueIds = emptyList()
         showToast("Playing next: ${track.title}")
+    }
+
+    /** Menu action: append a song to the end of the queue. */
+    fun addToQueue(track: Track) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) {
+            play(track)
+            return
+        }
+        c.addMediaItem(toMediaItem(track))
+        queueIds = emptyList()
+        showToast("Added to queue: ${track.title}")
     }
 
     /** Tap a song in Up Next: jump straight to it. */
@@ -272,6 +381,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun seekTo(positionMs: Long) { controller?.seekTo(positionMs) }
 
+    /** Jump forward or back inside the song, clamped to its length. */
+    fun seekBy(deltaMs: Long) {
+        val c = controller ?: return
+        val end = c.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+        c.seekTo((c.currentPosition + deltaMs).coerceIn(0L, end))
+        val seconds = kotlin.math.abs(deltaMs) / 1000
+        showToast(if (deltaMs < 0) "Back $seconds s" else "Forward $seconds s")
+    }
+
     fun currentPositionMs(): Long = controller?.currentPosition ?: 0L
 
     /**
@@ -334,6 +452,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         sleepJob?.cancel()
+        countJob?.cancel()
+        saveSession()
         controller?.removeListener(playerListener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controller = null

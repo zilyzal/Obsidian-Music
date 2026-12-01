@@ -2,7 +2,6 @@ package com.obsidian.music.data
 
 import android.content.ContentUris
 import android.content.Context
-import android.os.Build
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,12 +12,12 @@ import kotlinx.coroutines.withContext
  */
 class MusicRepository(private val context: Context) {
 
+    /** Changes whenever anything in the media library changes; -1 if the system will not say. */
+    fun libraryGeneration(): Long =
+        runCatching { MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL) }.getOrDefault(-1L)
+
     suspend fun loadTracks(): List<Track> = withContext(Dispatchers.IO) {
-        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-        } else {
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        }
+        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,

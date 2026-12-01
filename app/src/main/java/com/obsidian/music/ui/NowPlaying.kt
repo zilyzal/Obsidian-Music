@@ -1,9 +1,10 @@
 package com.obsidian.music.ui
 
-import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -68,6 +69,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -75,30 +77,36 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.obsidian.music.QueueEntry
 import com.obsidian.music.data.Track
 import kotlinx.coroutines.delay
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -120,6 +128,7 @@ fun NowPlaying(
     sleepAtMs: Long?,
     sleepAfterSong: Boolean,
     onSeek: (Long) -> Unit,
+    onSeekBy: (Long) -> Unit,
     onToggle: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -137,6 +146,20 @@ fun NowPlaying(
     val dismiss = remember { Animatable(0f) }
     var sheet by remember { mutableStateOf(PlayerSheet.None) }
     BackHandler(enabled = sheet != PlayerSheet.None) { sheet = PlayerSheet.None }
+
+    // Back gesture: the player shrinks toward the mini player while the finger moves, and either
+    // closes or springs back if the gesture is cancelled.
+    val backProgress = remember { Animatable(0f) }
+    PredictiveBackHandler(enabled = sheet == PlayerSheet.None) { events ->
+        try {
+            events.collect { backProgress.snapTo(it.progress) }
+            haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+            onClose()
+        } catch (e: CancellationException) {
+            backProgress.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium))
+        }
+    }
+    val tilt = rememberTilt(enabled = true)
 
     // Two layers: the coloured background (refracted by the controls) and the whole player
     // (refracted by the sheets that slide over it).
@@ -168,7 +191,16 @@ fun NowPlaying(
                 .offset { IntOffset(0, dismiss.value.roundToInt()) }
                 .graphicsLayer {
                     val p = (dismiss.value / size.height).coerceIn(0f, 1f)
+                    val b = backProgress.value
                     alpha = 1f - p * 0.4f
+                    scaleX = 1f - 0.12f * b
+                    scaleY = 1f - 0.12f * b
+                    translationY = b * 56.dp.toPx()
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                    if (b > 0f) {
+                        clip = true
+                        shape = RoundedCornerShape(44.dp.toPx() * b)
+                    }
                 }
                 .draggable(
                     orientation = Orientation.Vertical,
@@ -184,7 +216,7 @@ fun NowPlaying(
         ) {
             PlayerBackground(track, accent, Modifier.layerBackdrop(backgroundLayer))
 
-            CompositionLocalProvider(LocalGlassBackdrop provides backgroundLayer) {
+            CompositionLocalProvider(LocalGlassBackdrop provides backgroundLayer, LocalGlassTilt provides tilt) {
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -218,6 +250,7 @@ fun NowPlaying(
                         artModifier = artModifier,
                         onNext = onNext,
                         onPrevious = onPrevious,
+                        onSeekBy = onSeekBy,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
 
@@ -255,7 +288,13 @@ fun NowPlaying(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val shuffleTint by animateColorAsState(if (shuffle) accent else Obsidian.TextTertiary, tween(250), label = "shuffleTint")
-                        Box(Modifier.size(48.dp).bouncyClick(0.8f, onShuffle), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.size(48.dp).bouncyClick(0.8f) {
+                                haptics.performHapticFeedback(if (shuffle) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                                onShuffle()
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(
                                 Icons.Rounded.Shuffle,
                                 contentDescription = if (shuffle) "Shuffle on" else "Shuffle off",
@@ -266,7 +305,10 @@ fun NowPlaying(
                         SkipButton(Icons.Rounded.SkipPrevious, "Previous", direction = -1f, onClick = onPrevious)
                         PlayLens(isPlaying, accent, onToggle)
                         SkipButton(Icons.Rounded.SkipNext, "Next", direction = 1f, onClick = onNext)
-                        FavoriteStar(favorite = favorite, accent = accent, onClick = onFavorite)
+                        FavoriteStar(favorite = favorite, accent = accent) {
+                            haptics.performHapticFeedback(if (favorite) HapticFeedbackType.ToggleOff else HapticFeedbackType.Confirm)
+                            onFavorite()
+                        }
                     }
 
                     Spacer(Modifier.height(6.dp))
@@ -280,7 +322,10 @@ fun NowPlaying(
                         },
                         upNextCount = upNext.size,
                         accent = accent,
-                        onRepeat = onRepeat,
+                        onRepeat = {
+                            haptics.performHapticFeedback(if (repeatOne) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                            onRepeat()
+                        },
                         onSleep = { sheet = PlayerSheet.Sleep },
                         onUpNext = { sheet = PlayerSheet.UpNext },
                     )
@@ -302,7 +347,7 @@ fun NowPlaying(
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { sheet = PlayerSheet.None }
             )
         }
-        CompositionLocalProvider(LocalGlassBackdrop provides playerLayer) {
+        CompositionLocalProvider(LocalGlassBackdrop provides playerLayer, LocalGlassTilt provides tilt) {
             var shown by remember { mutableStateOf(PlayerSheet.UpNext) }
             if (sheet != PlayerSheet.None) shown = sheet
             AnimatedVisibility(
@@ -317,12 +362,12 @@ fun NowPlaying(
                         afterSong = sleepAfterSong,
                         accent = accent,
                         onPick = { m ->
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                             onSleep(m)
                             sheet = PlayerSheet.None
                         },
                         onAfterSong = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                             onSleepAfterSong()
                             sheet = PlayerSheet.None
                         },
@@ -342,25 +387,32 @@ fun NowPlaying(
 }
 
 /**
- * The cover itself, blown up and heavily blurred, so the player is washed in the song's colours
- * and every glass control has something rich to refract.
+ * The cover as a soft wash behind the player. A 32 px copy of it is stretched over the screen,
+ * which reads as a deep blur for the price of one texture draw (a live blur shader on this
+ * GPU would cost most of a frame). It crossfades when the song changes.
  */
 @Composable
 private fun PlayerBackground(track: Track, accent: Color, modifier: Modifier = Modifier) {
-    val blurOk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val context = LocalContext.current.applicationContext
+    val ambient by produceState<android.graphics.Bitmap?>(null, track.id) {
+        value = ArtworkLoader.ambient(context, track) ?: value
+    }
+    val vivid = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) }) }
     Box(modifier.fillMaxSize().background(Obsidian.Base)) {
         AmbientBackground(accent, backdrop = AmbientScene.Player)
-        Artwork(
-            track,
-            RectangleShape,
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = 1.35f; scaleY = 1.35f
-                    alpha = if (blurOk) 0.62f else 0.18f
+        Crossfade(targetState = ambient, animationSpec = tween(600), label = "ambientCover") { bmp ->
+            if (bmp != null) {
+                val image = remember(bmp) { bmp.asImageBitmap() }
+                Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = 0.62f }) {
+                    drawImage(
+                        image,
+                        dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                        colorFilter = vivid,
+                        filterQuality = FilterQuality.High,
+                    )
                 }
-                .then(if (blurOk) Modifier.blur(80.dp) else Modifier),
-        )
+            }
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -384,6 +436,7 @@ private fun SwipeArtwork(
     artModifier: Modifier,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    onSeekBy: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -396,13 +449,30 @@ private fun SwipeArtwork(
         Box(
             Modifier
                 .size(side)
+                // Double-tap the left or right half to jump 10 seconds.
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = { o ->
+                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            onSeekBy(if (o.x < size.width / 2f) -10_000L else 10_000L)
+                        },
+                    )
+                }
                 .draggable(
                     orientation = Orientation.Horizontal,
-                    state = rememberDraggableState { d -> scope.launch { dragX.snapTo(dragX.value + d) } },
+                    state = rememberDraggableState { d ->
+                        // A tick the moment the swipe becomes enough to skip, and again if you back out.
+                        val gate = widthPx * 0.28f
+                        val next = dragX.value + d
+                        if ((abs(dragX.value) > gate) != (abs(next) > gate)) {
+                            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                        }
+                        scope.launch { dragX.snapTo(next) }
+                    },
                     onDragStopped = { v ->
                         val x = dragX.value
                         if (abs(x) > widthPx * 0.28f || abs(v) > 2600f) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
                             val dir = if ((if (abs(x) > widthPx * 0.28f) x else v) < 0) -1f else 1f
                             dragX.animateTo(dir * widthPx * 1.1f, tween(170))
                             if (dir < 0) onNext() else onPrevious()
@@ -626,6 +696,7 @@ private fun LiquidSeekBar(
     val dur = durationMs.coerceAtLeast(1L)
     val seekLayer = rememberLayerBackdrop()
     val haptics = LocalHapticFeedback.current
+    var lastTick by remember { mutableIntStateOf(-1) }
 
     fun fraction(): Float = dragFraction ?: (positionProvider().toFloat() / dur).coerceIn(0f, 1f)
 
@@ -640,8 +711,9 @@ private fun LiquidSeekBar(
                 .pointerInput(dur) {
                     detectHorizontalDragGestures(
                         onDragStart = { o ->
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                             dragFraction = (o.x / size.width).coerceIn(0f, 1f)
+                            lastTick = (dragFraction!! * 20).toInt()
                         },
                         onDragCancel = { dragFraction = null },
                         onDragEnd = {
@@ -649,7 +721,14 @@ private fun LiquidSeekBar(
                             dragFraction = null
                         },
                         onHorizontalDrag = { change, _ ->
-                            dragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                            val f = (change.position.x / size.width).coerceIn(0f, 1f)
+                            dragFraction = f
+                            // A tick every 5 % of the song while scrubbing.
+                            val step = (f * 20).toInt()
+                            if (step != lastTick) {
+                                lastTick = step
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                            }
                         },
                     )
                 },
