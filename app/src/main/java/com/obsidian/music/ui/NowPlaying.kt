@@ -750,19 +750,13 @@ private fun LiquidSeekBar(
                 Modifier
                     .thumbPlacement { fraction() }
                     .size(width = thumbW, height = thumbH)
-                    .then(
-                        if (TrueGlassSupported) {
-                            Modifier.liquidGlass(
-                                CircleShape,
-                                GlassStyle.Thumb,
-                                tint = Color.White,
-                                tintAlpha = solid,
-                                rim = 1.2f,
-                                backdrop = seekLayer,
-                            )
-                        } else {
-                            Modifier.background(Color.White, CircleShape)
-                        }
+                    .liquidGlass(
+                        CircleShape,
+                        GlassStyle.Thumb,
+                        tint = Color.White,
+                        tintAlpha = solid,
+                        rim = 1.2f,
+                        backdrop = seekLayer,
                     )
             )
         }
