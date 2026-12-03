@@ -108,6 +108,13 @@ import com.obsidian.music.data.Track
 import kotlinx.coroutines.delay
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -279,7 +286,7 @@ fun NowPlaying(
                     }
 
                     Spacer(Modifier.height(18.dp))
-                    LiquidSeekBar(positionProvider, durationMs, accent, onSeek, Modifier.padding(horizontal = 8.dp))
+                    LiquidSeekBar(isPlaying, positionProvider, durationMs, accent, onSeek, Modifier.padding(horizontal = 8.dp))
                     Spacer(Modifier.height(8.dp))
 
                     Row(
@@ -445,7 +452,7 @@ private fun SwipeArtwork(
     BoxWithConstraints(modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, (maxHeight - 28.dp).coerceAtLeast(0.dp))
         val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
-        val shape = RoundedCornerShape(36.dp)
+        val shape = RoundedCornerShape(48.dp)
         Box(
             Modifier
                 .size(side)
@@ -511,12 +518,16 @@ private fun SwipeArtwork(
 @Composable
 private fun PlayLens(isPlaying: Boolean, accent: Color, onToggle: () -> Unit) {
     val press = rememberLiquidPress()
+    // Playing: a wide, soft squircle. Paused: a perfect circle. The shape springs between them.
+    val corner by animateFloatAsState(if (isPlaying) 34f else 50f, spring(dampingRatio = 0.55f, stiffness = 260f), label = "playCorner")
+    val width by animateDpAsState(if (isPlaying) 104.dp else 80.dp, spring(dampingRatio = 0.55f, stiffness = 260f), label = "playWidth")
+    val lens = RoundedCornerShape(percent = corner.toInt().coerceIn(1, 50))
     Box(
         Modifier
-            .size(80.dp)
-            .shadow(26.dp, CircleShape, ambientColor = accent, spotColor = accent)
+            .size(width = width, height = 80.dp)
+            .shadow(26.dp, lens, ambientColor = accent, spotColor = accent)
             .liquidClickable(press, onClick = onToggle)
-            .liquidGlass(CircleShape, GlassStyle.Lens, tint = accent, tintAlpha = 0.36f, rim = 1.3f, press = { press.value }),
+            .liquidGlass(lens, GlassStyle.Lens, tint = accent, tintAlpha = 0.36f, rim = 1.3f, press = { press.value }),
         contentAlignment = Alignment.Center,
     ) {
         PlayPauseIcon(isPlaying, size = 38, tint = Color.White)
@@ -681,6 +692,7 @@ private fun UtilityChip(
  */
 @Composable
 private fun LiquidSeekBar(
+    isPlaying: Boolean,
     positionProvider: () -> Long,
     durationMs: Long,
     accent: Color,
@@ -696,6 +708,20 @@ private fun LiquidSeekBar(
     val dur = durationMs.coerceAtLeast(1L)
     val seekLayer = rememberLayerBackdrop()
     val haptics = LocalHapticFeedback.current
+    val waveAmp = remember { Animatable(0f) }
+    val wavePhase = remember { Animatable(0f) }
+    val waveFlat by animateFloatAsState(if (dragging) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 300f), label = "waveFlat")
+    LaunchedEffect(isPlaying) {
+        waveAmp.animateTo(if (isPlaying) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 120f))
+    }
+    LaunchedEffect(isPlaying) {
+        if (isPlaying) {
+            while (true) {
+                wavePhase.snapTo(0f)
+                wavePhase.animateTo(1f, tween(1600, easing = LinearEasing))
+            }
+        }
+    }
     var lastTick by remember { mutableIntStateOf(-1) }
 
     fun fraction(): Float = dragFraction ?: (positionProvider().toFloat() / dur).coerceIn(0f, 1f)
@@ -736,14 +762,27 @@ private fun LiquidSeekBar(
         ) {
             Canvas(Modifier.fillMaxSize().layerBackdrop(seekLayer)) {
                 val h = barH.toPx()
-                val y = (size.height - h) / 2f
+                val cy = size.height / 2f
                 val x = size.width * fraction()
-                drawRoundRect(Color.White.copy(alpha = 0.18f), Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
-                drawRoundRect(
+                val amp = waveAmp.value * 5.dp.toPx() * (1f - waveFlat)
+                val len = 26.dp.toPx()
+                val shift = wavePhase.value * len
+                // Upcoming part: straight, faint.
+                drawLine(Color.White.copy(alpha = 0.18f), Offset(x, cy), Offset(size.width, cy), h, StrokeCap.Round)
+                // Played part: a travelling wave that settles flat when paused or dragging.
+                val path = Path()
+                var px = 0f
+                path.moveTo(0f, cy)
+                while (px <= x) {
+                    val ramp = (px / (len * 0.8f)).coerceIn(0f, 1f)
+                    path.lineTo(px, cy + sin((px - shift) / len * 2f * PI.toFloat()) * amp * ramp)
+                    px += 3.dp.toPx()
+                }
+                path.lineTo(x, cy)
+                drawPath(
+                    path,
                     Brush.horizontalGradient(listOf(accent, Color(0xFFF3EEFF)), startX = 0f, endX = size.width.coerceAtLeast(1f)),
-                    Offset(0f, y),
-                    Size(x, h),
-                    CornerRadius(h / 2),
+                    style = Stroke(h, cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             }
             Box(

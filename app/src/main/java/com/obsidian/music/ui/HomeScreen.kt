@@ -92,6 +92,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.obsidian.music.data.LibraryView
 import com.obsidian.music.data.PlayStats
 import com.obsidian.music.data.Track
@@ -143,6 +144,21 @@ fun HomeList(
             contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 14.dp, bottom = bottom + bottomPadding + 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            item(key = "header", contentType = "header") {
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 14.dp)) {
+                    Text(
+                        v.label,
+                        style = ObsidianType.Welcome.copy(fontSize = 44.sp, lineHeight = 48.sp, letterSpacing = (-1.2).sp),
+                        color = Obsidian.TextPrimary,
+                    )
+                    Text(
+                        if (tracks.size == 1) "1 song" else "${tracks.size} songs",
+                        style = ObsidianType.RowSub,
+                        color = Obsidian.TextSecondary,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
             if (tracks.isEmpty()) {
                 item(key = "empty", contentType = "empty") {
                     val searching = query.isNotBlank()

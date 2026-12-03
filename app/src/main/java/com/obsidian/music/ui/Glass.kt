@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -95,6 +96,7 @@ fun AmbientBackground(accent: Color, modifier: Modifier = Modifier, backdrop: Am
         tween(1200),
         label = "glowB",
     )
+    val glowC by animateColorAsState(iris(accent), tween(1400), label = "glowC")
     Box(
         modifier
             .fillMaxSize()
@@ -126,25 +128,18 @@ fun AmbientBackground(accent: Color, modifier: Modifier = Modifier, backdrop: Am
                     )
                 )
 
-                val s = size.width / 390f
-                val tint = Color(0xFFC9B8FF)
-                fun at(x: Float, y: Float) = Offset(x * s, y * s)
-                when (backdrop) {
-                    AmbientScene.Home -> {
-                        shard(listOf(at(226f, 0f), at(390f, 0f), at(390f, 262f), at(316f, 148f)), tint, 0.27f, 1f)
-                        shard(listOf(at(292f, 0f), at(390f, 0f), at(390f, 118f)), tint, 0.27f, 1f)
-                        shard(listOf(at(316f, 148f), at(390f, 262f), at(350f, 226f)), tint, 0.27f, 0.7f)
-                    }
-                    AmbientScene.Player -> {
-                        val t = Color(0xFFE7D6FF)
-                        shard(listOf(at(0f, 150f), at(120f, 60f), at(150f, 320f), at(0f, 420f)), t, 0.25f, 1f)
-                        shard(listOf(at(390f, 120f), at(270f, 230f), at(390f, 380f)), t, 0.25f, 1f)
-                    }
-                    AmbientScene.Welcome -> {
-                        shard(listOf(at(0f, 0f), at(150f, 0f), at(0f, 230f)), tint, 0.25f, 1f)
-                        shard(listOf(at(390f, 250f), at(390f, 520f), at(300f, 380f)), tint, 0.25f, 1f)
-                    }
+                val (cx, cy, cr) = when (backdrop) {
+                    AmbientScene.Home -> Triple(0.98f, 0.30f, 0.55f)
+                    AmbientScene.Player -> Triple(0.00f, 0.82f, 0.62f)
+                    AmbientScene.Welcome -> Triple(0.05f, 0.75f, 0.55f)
                 }
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(glowC.copy(alpha = 0.30f), Color.Transparent),
+                        center = Offset(size.width * cx, size.height * cy),
+                        radius = big * cr,
+                    )
+                )
             }
     )
 }
@@ -168,4 +163,14 @@ private fun DrawScope.shard(points: List<Offset>, color: Color, alpha: Float, op
         ),
         alpha = opacity,
     )
+}
+
+/** The third colour of the sheen triad: the accent's hue turned 52 degrees, so glass shows a spectrum. */
+private fun iris(accent: Color): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(accent.toArgb(), hsv)
+    hsv[0] = (hsv[0] + 52f) % 360f
+    hsv[1] = hsv[1].coerceIn(0.45f, 0.9f)
+    hsv[2] = hsv[2].coerceIn(0.75f, 1f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }
