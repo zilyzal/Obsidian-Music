@@ -2,6 +2,7 @@ package com.obsidian.music.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -89,7 +93,13 @@ enum class AmbientScene { Home, Player, Welcome }
  * animates forever, so an idle screen costs no battery.
  */
 @Composable
-fun AmbientBackground(accent: Color, modifier: Modifier = Modifier, backdrop: AmbientScene = AmbientScene.Home) {
+fun AmbientBackground(
+    accent: Color,
+    modifier: Modifier = Modifier,
+    backdrop: AmbientScene = AmbientScene.Home,
+    cover: android.graphics.Bitmap? = null,
+    drifting: Boolean = false,
+) {
     val glowA by animateColorAsState(accent, tween(900), label = "glowA")
     val glowB by animateColorAsState(
         lerp(Obsidian.Glacier, accent, 0.45f),
@@ -142,6 +152,33 @@ fun AmbientBackground(accent: Color, modifier: Modifier = Modifier, backdrop: Am
                 )
             }
     )
+    if (backdrop == AmbientScene.Home && cover != null) {
+        val vivid = androidx.compose.runtime.remember {
+            androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(1.7f) })
+        }
+        val t = if (drifting) androidx.compose.animation.core.rememberInfiniteTransition(label = "drift") else null
+        val dx = t?.animateFloat(-1f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(22000, easing = androidx.compose.animation.core.LinearOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "dx")
+        androidx.compose.runtime.key(cover) {
+            val image = androidx.compose.runtime.remember(cover) { cover.asImageBitmap() }
+            androidx.compose.foundation.Canvas(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = 0.58f
+                        scaleX = 1.45f; scaleY = 1.45f
+                        translationX = (dx?.value ?: 0f) * size.width * 0.07f
+                        translationY = -size.height * 0.12f
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black.copy(alpha = 0.55f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+                    }
+            ) {
+                drawImage(image, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), colorFilter = vivid)
+            }
+        }
+    }
 }
 
 private fun DrawScope.shard(points: List<Offset>, color: Color, alpha: Float, opacity: Float) {

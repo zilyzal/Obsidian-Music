@@ -134,6 +134,7 @@ fun HomeList(
     onPlay: (Track) -> Unit,
     onMenu: (Track) -> Unit,
     onBrowseLatest: () -> Unit,
+    onOpenView: (LibraryView) -> Unit,
 ) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -149,11 +150,9 @@ fun HomeList(
         label = "viewSwitch",
     ) { v ->
         val tracks = remember(library, favorites, stats, v, query) { library.arranged(v, favorites, stats).matching(query) }
-        // Big cards for what you were just listening to (or the newest songs); hidden while searching.
-        val spotlight = remember(library, stats, v, query) {
-            if (query.isNotBlank() || v != LibraryView.LATEST) emptyList()
-            else library.arranged(LibraryView.RECENT, favorites, stats).take(8).ifEmpty { library.take(8) }
-        }
+        val showBento = query.isBlank() && v == LibraryView.LATEST && library.isNotEmpty()
+        val hero = current ?: library.arranged(LibraryView.RECENT, favorites, stats).firstOrNull() ?: library.firstOrNull()
+        val topPlayed = library.arranged(LibraryView.MOST_PLAYED, favorites, stats).firstOrNull() ?: library.getOrNull(1)
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 14.dp, bottom = bottom + bottomPadding + 16.dp),
@@ -167,25 +166,35 @@ fun HomeList(
                     modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
                 )
             }
-            if (spotlight.isNotEmpty()) {
-                item(key = "spotlight", contentType = "spotlight") {
-                    val rowState = rememberLazyListState()
-                    LazyRow(
-                        state = rowState,
-                        flingBehavior = rememberSnapFlingBehavior(rowState),
-                        contentPadding = PaddingValues(horizontal = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.padding(bottom = 22.dp),
+            if (showBento && hero != null) {
+                item(key = "bento", contentType = "bento") {
+                    Row(
+                        Modifier.padding(horizontal = 24.dp).padding(bottom = 22.dp).fillMaxWidth().height(300.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        itemsIndexed(spotlight, key = { _, t -> t.id }) { i, t ->
-                            SpotlightCard(
-                                track = t,
-                                index = i,
-                                isCurrent = t.id == current?.id,
-                                isPlaying = isPlaying && t.id == current?.id,
-                                accent = if (t.id == current?.id) accent else Obsidian.Accent,
-                                onClick = { onPlay(t) },
-                                onLongClick = { onMenu(t) },
+                        BentoHero(
+                            track = hero,
+                            isPlaying = isPlaying && hero.id == current?.id,
+                            accent = accent,
+                            onClick = { onPlay(hero) },
+                            modifier = Modifier.weight(1.32f).fillMaxHeight(),
+                        )
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            BentoTile(
+                                label = "Favorites",
+                                icon = Icons.Rounded.Star,
+                                cover = null,
+                                accent = accent,
+                                onClick = { onOpenView(LibraryView.FAVORITES) },
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                            )
+                            BentoTile(
+                                label = "Most played",
+                                icon = Icons.Rounded.Whatshot,
+                                cover = topPlayed,
+                                accent = accent,
+                                onClick = { onOpenView(LibraryView.MOST_PLAYED) },
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
                             )
                         }
                     }
@@ -609,6 +618,67 @@ private fun TrackRow(
             if (cur) Equalizer(playing = isPlaying, color = accent)
             else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
         }
+    }
+}
+
+/** Big tile: the cover fills it, the title sits on a dark fade, and a round button plays it. */
+@Composable
+private fun BentoHero(track: Track, isPlaying: Boolean, accent: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(40.dp)
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 200f)) }
+    Box(
+        modifier
+            .graphicsLayer {
+                val e = 0.88f + 0.12f * enter.value
+                scaleX = e; scaleY = e; alpha = enter.value
+            }
+            .clip(shape)
+            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.04f), accent.copy(alpha = 0.35f))), shape)
+            .bouncyClick(0.96f, onClick),
+    ) {
+        Artwork(track, shape, Modifier.fillMaxSize(), large = true)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.86f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+            Box(
+                Modifier.size(46.dp).clip(CircleShape).background(Color.White),
+                contentAlignment = Alignment.Center,
+            ) {
+                PlayPauseIcon(isPlaying, size = 26, tint = Obsidian.Ink)
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(track.title, style = ObsidianType.CardTitle.copy(fontSize = 21.sp, lineHeight = 25.sp), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, style = ObsidianType.RowSub, color = Color.White.copy(alpha = 0.74f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+/** Small tile that jumps to a view. With a [cover] it shows that song's art, otherwise a colour wash. */
+@Composable
+private fun BentoTile(label: String, icon: ImageVector, cover: Track?, accent: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(32.dp)
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(90L)
+        enter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 200f))
+    }
+    Box(
+        modifier
+            .graphicsLayer {
+                val e = 0.88f + 0.12f * enter.value
+                scaleX = e; scaleY = e; alpha = enter.value
+            }
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.85f), Obsidian.Glacier)))
+            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.04f))), shape)
+            .bouncyClick(0.94f, onClick),
+    ) {
+        if (cover != null) {
+            Artwork(cover, shape, Modifier.fillMaxSize(), large = false)
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
+        }
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(16.dp).size(24.dp))
+        Text(label, style = ObsidianType.Button, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(16.dp))
     }
 }
 
