@@ -158,16 +158,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
         Box(Modifier.fillMaxSize()) {
             // Everything the floating glass refracts: background glows and the song list.
             Box(Modifier.fillMaxSize().layerBackdrop(homeLayer)) {
-                val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-                val homeCover by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, current?.id) {
-                    value = current?.let { com.obsidian.music.ui.ArtworkLoader.ambient(appContext, it) } ?: value
-                }
-                AmbientBackground(
-                    accent,
-                    backdrop = if (hasAudio) AmbientScene.Home else AmbientScene.Welcome,
-                    cover = homeCover,
-                    drifting = state.isPlaying,
-                )
+                if (hasAudio) DotGridBackground() else AmbientBackground(accent, backdrop = AmbientScene.Welcome)
 
                 when {
                     !hasAudio -> WelcomeScreen(accent = accent, blocked = blocked) {

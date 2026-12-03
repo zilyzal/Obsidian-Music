@@ -20,6 +20,7 @@ import com.obsidian.music.R
 object Obsidian {
     val Base = Color(0xFF08080C)
     val Surface = Color(0xFF14141D)
+    val Signal = Color(0xFFFF5A36)
     val Accent = Color(0xFFA78BFA)
     val Glacier = Color(0xFF4E78A8)
     val TextPrimary = Color(0xFFF4F3FA)

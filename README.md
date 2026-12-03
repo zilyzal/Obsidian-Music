@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zilyzal/Obsidian-Music/releases/download/2.3.0/ObsidianMusic.apk"><b>Download the APK</b></a>
+  <a href="https://github.com/zilyzal/Obsidian-Music/releases/download/2.4.0/ObsidianMusic.apk"><b>Download the APK</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/zilyzal/Obsidian-Music/releases">All releases</a>
 </p>

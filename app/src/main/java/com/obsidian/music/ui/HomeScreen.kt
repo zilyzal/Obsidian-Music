@@ -150,54 +150,30 @@ fun HomeList(
         label = "viewSwitch",
     ) { v ->
         val tracks = remember(library, favorites, stats, v, query) { library.arranged(v, favorites, stats).matching(query) }
-        val showBento = query.isBlank() && v == LibraryView.LATEST && library.isNotEmpty()
-        val hero = current ?: library.arranged(LibraryView.RECENT, favorites, stats).firstOrNull() ?: library.firstOrNull()
-        val topPlayed = library.arranged(LibraryView.MOST_PLAYED, favorites, stats).firstOrNull() ?: library.getOrNull(1)
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 14.dp, bottom = bottom + bottomPadding + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             item(key = "header", contentType = "header") {
-                Text(
-                    v.label,
-                    style = ObsidianType.Welcome.copy(fontSize = 46.sp, lineHeight = 50.sp, letterSpacing = (-1.4).sp),
-                    color = Obsidian.TextPrimary,
-                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
-                )
-            }
-            if (showBento && hero != null) {
-                item(key = "bento", contentType = "bento") {
-                    Row(
-                        Modifier.padding(horizontal = 24.dp).padding(bottom = 22.dp).fillMaxWidth().height(300.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        BentoHero(
-                            track = hero,
-                            isPlaying = isPlaying && hero.id == current?.id,
-                            accent = accent,
-                            onClick = { onPlay(hero) },
-                            modifier = Modifier.weight(1.32f).fillMaxHeight(),
-                        )
-                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            BentoTile(
-                                label = "Favorites",
-                                icon = Icons.Rounded.Star,
-                                cover = null,
-                                accent = accent,
-                                onClick = { onOpenView(LibraryView.FAVORITES) },
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                            )
-                            BentoTile(
-                                label = "Most played",
-                                icon = Icons.Rounded.Whatshot,
-                                cover = topPlayed,
-                                accent = accent,
-                                onClick = { onOpenView(LibraryView.MOST_PLAYED) },
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                            )
-                        }
-                    }
+                val rise = remember { Animatable(0f) }
+                LaunchedEffect(Unit) { rise.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 180f)) }
+                Row(
+                    Modifier
+                        .padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 18.dp)
+                        .graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 40.dp.toPx() },
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text(
+                        v.label.lowercase(),
+                        style = ObsidianType.Welcome.copy(fontSize = 64.sp, lineHeight = 64.sp, letterSpacing = (-3).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
+                        color = Obsidian.TextPrimary,
+                    )
+                    Text(
+                        ".",
+                        style = ObsidianType.Welcome.copy(fontSize = 64.sp, lineHeight = 64.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
+                        color = Obsidian.Signal,
+                    )
                 }
             }
             if (tracks.isEmpty()) {
@@ -540,7 +516,6 @@ private fun TrackRow(
     modifier: Modifier = Modifier,
 ) {
     val scale = remember { Animatable(1f) }
-    // The first screenful rises in one row after another.
     val rise = remember { Animatable(if (index < 10) 0f else 1f) }
     LaunchedEffect(Unit) {
         if (rise.value < 1f) {
@@ -550,11 +525,20 @@ private fun TrackRow(
     }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    val ring by animateFloatAsState(if (isCurrent) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 300f), label = "ring")
-    val coverShape = RoundedCornerShape(percent = 34)
-    Row(
+    val wash by animateFloatAsState(if (isCurrent) 1f else 0f, tween(300), label = "wash")
+    // The cover is a record: it spins slowly while this song plays.
+    val spin = remember { Animatable(0f) }
+    LaunchedEffect(isPlaying) {
+        if (isPlaying) {
+            while (true) {
+                val start = spin.value % 360f
+                spin.snapTo(start)
+                spin.animateTo(start + 360f, tween(((360f - start) / 360f * 7000f).toInt().coerceAtLeast(1), easing = LinearEasing))
+            }
+        }
+    }
+    Column(
         modifier
-            .padding(horizontal = 24.dp)
             .fillMaxWidth()
             .graphicsLayer {
                 scaleX = scale.value; scaleY = scale.value
@@ -564,7 +548,7 @@ private fun TrackRow(
             .pointerInput(track.id) {
                 detectTapGestures(
                     onPress = {
-                        scope.launch { scale.animateTo(0.96f, spring(dampingRatio = 0.6f, stiffness = 600f)) }
+                        scope.launch { scale.animateTo(0.97f, spring(dampingRatio = 0.6f, stiffness = 600f)) }
                         tryAwaitRelease()
                         scope.launch { scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 380f)) }
                     },
@@ -575,179 +559,47 @@ private fun TrackRow(
                     },
                 )
             }
-            .padding(vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .drawBehind {
+                if (wash > 0f) {
+                    drawRect(Color.White.copy(alpha = 0.07f * wash))
+                    drawRect(Obsidian.Signal.copy(alpha = wash), size = Size(4.dp.toPx() * wash, size.height))
+                }
+            },
     ) {
-        Box(
-            Modifier
-                .size(60.dp)
-                .drawBehind {
-                    if (ring > 0f) {
-                        drawRoundRect(
-                            accent.copy(alpha = 0.55f * ring),
-                            topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()),
-                            size = Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()),
-                            cornerRadius = CornerRadius(24.dp.toPx()),
-                            style = Stroke(2.dp.toPx()),
-                        )
-                    }
-                },
+        Row(
+            Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Artwork(track, coverShape, Modifier.size(60.dp))
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                track.title,
-                style = ObsidianType.RowTitle,
-                color = if (isCurrent) accent else Obsidian.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(track.artist, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.width(12.dp))
-        AnimatedContent(
-            targetState = isCurrent,
-            transitionSpec = {
-                (fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.55f, stiffness = 500f), initialScale = 0.5f)) togetherWith
-                    (fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.5f))
-            },
-            label = "rowTrailing",
-        ) { cur ->
-            if (cur) Equalizer(playing = isPlaying, color = accent)
-            else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
-        }
-    }
-}
-
-/** Big tile: the cover fills it, the title sits on a dark fade, and a round button plays it. */
-@Composable
-private fun BentoHero(track: Track, isPlaying: Boolean, accent: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(40.dp)
-    val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 200f)) }
-    Box(
-        modifier
-            .graphicsLayer {
-                val e = 0.88f + 0.12f * enter.value
-                scaleX = e; scaleY = e; alpha = enter.value
+            Box(Modifier.size(58.dp).graphicsLayer { rotationZ = spin.value }, contentAlignment = Alignment.Center) {
+                Artwork(track, CircleShape, Modifier.size(58.dp))
+                // Spindle hole.
+                Box(Modifier.size(11.dp).clip(CircleShape).background(Obsidian.Base).border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape))
             }
-            .clip(shape)
-            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.04f), accent.copy(alpha = 0.35f))), shape)
-            .bouncyClick(0.96f, onClick),
-    ) {
-        Artwork(track, shape, Modifier.fillMaxSize(), large = true)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.86f))))
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
-            Box(
-                Modifier.size(46.dp).clip(CircleShape).background(Color.White),
-                contentAlignment = Alignment.Center,
-            ) {
-                PlayPauseIcon(isPlaying, size = 26, tint = Obsidian.Ink)
-            }
-            Spacer(Modifier.height(14.dp))
-            Text(track.title, style = ObsidianType.CardTitle.copy(fontSize = 21.sp, lineHeight = 25.sp), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, style = ObsidianType.RowSub, color = Color.White.copy(alpha = 0.74f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-        }
-    }
-}
-
-/** Small tile that jumps to a view. With a [cover] it shows that song's art, otherwise a colour wash. */
-@Composable
-private fun BentoTile(label: String, icon: ImageVector, cover: Track?, accent: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(32.dp)
-    val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(90L)
-        enter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 200f))
-    }
-    Box(
-        modifier
-            .graphicsLayer {
-                val e = 0.88f + 0.12f * enter.value
-                scaleX = e; scaleY = e; alpha = enter.value
-            }
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.85f), Obsidian.Glacier)))
-            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.04f))), shape)
-            .bouncyClick(0.94f, onClick),
-    ) {
-        if (cover != null) {
-            Artwork(cover, shape, Modifier.fillMaxSize(), large = false)
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
-        }
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(16.dp).size(24.dp))
-        Text(label, style = ObsidianType.Button, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(16.dp))
-    }
-}
-
-/** A tall cover card for the spotlight shelf: the artwork fills it, the title sits on a dark fade. */
-@Composable
-private fun SpotlightCard(
-    track: Track,
-    index: Int,
-    isCurrent: Boolean,
-    isPlaying: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
-    val scale = remember { Animatable(1f) }
-    val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(80L + index * 60L)
-        enter.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 220f))
-    }
-    val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(38.dp)
-    Box(
-        Modifier
-            .size(width = 218.dp, height = 276.dp)
-            .graphicsLayer {
-                scaleX = scale.value * (0.85f + 0.15f * enter.value)
-                scaleY = scale.value * (0.85f + 0.15f * enter.value)
-                alpha = enter.value
-                translationX = (1f - enter.value) * 60.dp.toPx()
-            }
-            .clip(shape)
-            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.04f), accent.copy(alpha = 0.30f))), shape)
-            .pointerInput(track.id) {
-                detectTapGestures(
-                    onPress = {
-                        scope.launch { scale.animateTo(0.95f, spring(dampingRatio = 0.6f, stiffness = 600f)) }
-                        tryAwaitRelease()
-                        scope.launch { scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 380f)) }
-                    },
-                    onTap = { onClick() },
-                    onLongPress = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onLongClick()
-                    },
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.title,
+                    style = ObsidianType.RowTitle,
+                    color = if (isCurrent) Obsidian.Signal else Obsidian.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            },
-    ) {
-        Artwork(track, shape, Modifier.fillMaxSize(), large = true)
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.82f)))
-        )
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
-            Text(track.title, style = ObsidianType.CardTitle.copy(fontSize = 20.sp, lineHeight = 24.sp), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, style = ObsidianType.RowSub, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                Text(track.artist, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(12.dp))
+            AnimatedContent(
+                targetState = isCurrent,
+                transitionSpec = {
+                    (fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.55f, stiffness = 500f), initialScale = 0.5f)) togetherWith
+                        (fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.5f))
+                },
+                label = "rowTrailing",
+            ) { cur ->
+                if (cur) Equalizer(playing = isPlaying, color = Obsidian.Signal)
+                else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
+            }
         }
-        if (isCurrent) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(16.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) { Equalizer(playing = isPlaying, color = accent) }
-        }
+        Box(Modifier.padding(start = 98.dp, end = 24.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
     }
 }
 

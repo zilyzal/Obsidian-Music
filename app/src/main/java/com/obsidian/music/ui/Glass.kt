@@ -211,3 +211,26 @@ private fun iris(accent: Color): Color {
     hsv[2] = hsv[2].coerceIn(0.75f, 1f)
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
+
+/** True-black canvas with a faint dot matrix, the only decoration on the home page. */
+@Composable
+fun DotGridBackground(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .drawBehind {
+                val step = 22.dp.toPx()
+                val r = 1.1.dp.toPx()
+                var y = step / 2f
+                while (y < size.height) {
+                    var x = step / 2f
+                    while (x < size.width) {
+                        drawCircle(Color.White.copy(alpha = 0.07f), r, Offset(x, y))
+                        x += step
+                    }
+                    y += step
+                }
+            }
+    )
+}
