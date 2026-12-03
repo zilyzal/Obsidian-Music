@@ -108,17 +108,34 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ChevronRight
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** Height of the floating top bar's controls; the list starts below it and scrolls under it. */
 val TopBarHeight = 44.dp
 
+private enum class HomeTab(val label: String) { Songs("Songs"), Albums("Albums"), Artists("Artists") }
+
+private data class AlbumItem(val key: Long, val name: String, val artist: String, val cover: Track, val tracks: List<Track>)
+private data class ArtistItem(val name: String, val cover: Track, val tracks: List<Track>)
+private data class Page(val tab: HomeTab, val view: LibraryView, val album: Long?, val artist: String?)
+
 /**
- * The song list. It lives inside the glass backdrop layer, so the floating top bar and
- * mini player refract it as it scrolls underneath.
- *
- * Switching views cross-dissolves whole lists (with a small lift), instead of shuffling
- * hundreds of rows around.
+ * The library page. It lives inside the glass backdrop layer, so the floating top bar and mini
+ * player refract it as it scrolls underneath. Three tabs: Songs (the view picked in the menu),
+ * Albums and Artists. Opening an album or artist shows its songs with Play and Shuffle.
  */
 @Composable
 fun HomeList(
@@ -135,91 +152,274 @@ fun HomeList(
     onMenu: (Track) -> Unit,
     onBrowseLatest: () -> Unit,
     onOpenView: (LibraryView) -> Unit,
+    onPlayList: (List<Track>, Track, String) -> Unit,
 ) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var tab by rememberSaveable { mutableStateOf(HomeTab.Songs) }
+    var openAlbum by rememberSaveable { mutableStateOf<Long?>(null) }
+    var openArtist by rememberSaveable { mutableStateOf<String?>(null) }
+    val searching = query.isNotBlank()
+    val tabPosition by animateFloatAsState(tab.ordinal.toFloat(), spring(dampingRatio = 0.72f, stiffness = 380f), label = "tabPos")
+
+    val albums = remember(library) {
+        library.groupBy { it.albumId }.map { (id, list) ->
+            val artists = list.map { it.artist }.distinct()
+            AlbumItem(id, list.first().album, if (artists.size == 1) artists.first() else "Various artists", list.first(), list.sortedBy { it.dateAddedSec })
+        }
+    }
+    val artists = remember(library) {
+        library.groupBy { it.artist }.map { (name, list) -> ArtistItem(name, list.first(), list) }.sortedBy { it.name.lowercase() }
+    }
+    val page = Page(if (searching) HomeTab.Songs else tab, view, if (searching) null else openAlbum, if (searching) null else openArtist)
 
     AnimatedContent(
-        targetState = view,
+        targetState = page,
         transitionSpec = {
+            val forward = targetState.tab.ordinal >= initialState.tab.ordinal
             (fadeIn(tween(260, delayMillis = 60)) +
-                slideInVertically(spring(dampingRatio = 0.86f, stiffness = 380f)) { it / 14 } +
-                scaleIn(spring(dampingRatio = 0.86f, stiffness = 380f), initialScale = 0.97f, transformOrigin = TransformOrigin(0.5f, 0f))) togetherWith
-                (fadeOut(tween(140)) + scaleOut(tween(180), targetScale = 0.985f, transformOrigin = TransformOrigin(0.5f, 0f)))
+                slideInHorizontally(spring(dampingRatio = 0.86f, stiffness = 380f)) { if (forward) it / 10 else -it / 10 }) togetherWith
+                (fadeOut(tween(140)) + slideOutHorizontally(tween(180)) { if (forward) -it / 14 else it / 14 })
         },
-        label = "viewSwitch",
-    ) { v ->
-        val tracks = remember(library, favorites, stats, v, query) { library.arranged(v, favorites, stats).matching(query) }
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 14.dp, bottom = bottom + bottomPadding + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
-        ) {
-            item(key = "header", contentType = "header") {
-                val rise = remember { Animatable(0f) }
-                LaunchedEffect(Unit) { rise.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 180f)) }
-                Row(
-                    Modifier
-                        .padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 18.dp)
-                        .graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 40.dp.toPx() },
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    Text(
-                        v.label.lowercase(),
-                        style = ObsidianType.Welcome.copy(fontSize = 64.sp, lineHeight = 64.sp, letterSpacing = (-3).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
-                        color = Obsidian.TextPrimary,
-                    )
-                    Text(
-                        ".",
-                        style = ObsidianType.Welcome.copy(fontSize = 64.sp, lineHeight = 64.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
-                        color = Obsidian.Signal,
-                    )
-                }
-            }
-            if (tracks.isEmpty()) {
-                item(key = "empty", contentType = "empty") {
-                    val searching = query.isNotBlank()
-                    val (icon, title, body) = when {
-                        searching -> Triple(Icons.Rounded.SearchOff, "No matches", "Nothing in ${v.label} matches “${query.trim()}”.")
-                        v == LibraryView.FAVORITES -> Triple(Icons.Rounded.Star, "Nothing starred yet", "Open a song's player and tap the star to keep it here.")
-                        v == LibraryView.RECENT || v == LibraryView.MOST_PLAYED ->
-                            Triple(Icons.Rounded.PlayCircle, "Nothing played yet", "Songs you listen to show up here.")
-                        else -> Triple(Icons.Rounded.MusicNote, "No songs", "There is nothing in this view.")
-                    }
-                    StateCard(
-                        icon = icon,
-                        title = title,
-                        body = body,
-                        accent = accent,
-                        actionLabel = if (searching) null else "Browse Latest",
-                        onAction = if (searching) null else onBrowseLatest,
-                        modifier = Modifier
-                            .padding(horizontal = 32.dp)
-                            .padding(top = 40.dp)
-                            .animateItem(),
-                    )
-                }
-            }
-            itemsIndexed(tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
-                val isCurrent = track.id == current?.id
-                TrackRow(
-                    track = track,
-                    isCurrent = isCurrent,
-                    // Only the playing row needs to know about play/pause or the accent, so
-                    // the rest of the list is skipped when they change.
-                    isPlaying = isPlaying && isCurrent,
-                    accent = if (isCurrent) accent else Obsidian.Accent,
-                    onClick = { onPlay(track) },
-                    onLongClick = { onMenu(track) },
-                    index = index,
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = tween(220),
-                        placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-                        fadeOutSpec = tween(160),
-                    ),
-                )
+        label = "page",
+    ) { p ->
+        val album = p.album?.let { id -> albums.firstOrNull { it.key == id } }
+        val artist = p.artist?.let { n -> artists.firstOrNull { it.name == n } }
+        val inDetail = album != null || artist != null
+        val songs = remember(library, favorites, stats, p, query) {
+            when {
+                album != null -> album.tracks
+                artist != null -> artist.tracks
+                p.tab == HomeTab.Songs -> library.arranged(p.view, favorites, stats).matching(query)
+                else -> emptyList()
             }
         }
+        val title = album?.name ?: artist?.name ?: if (searching) "search" else if (p.tab == HomeTab.Songs) p.view.label else p.tab.label
+        val from = album?.name ?: artist?.name ?: p.view.label
+        val showSongs = p.tab == HomeTab.Songs || inDetail
+
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 10.dp, bottom = bottom + bottomPadding + 16.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            item(key = "header", contentType = "header") {
+                Column(Modifier.padding(horizontal = 24.dp).padding(top = 6.dp, bottom = 14.dp)) {
+                    if (inDetail) {
+                        Row(
+                            Modifier
+                                .padding(bottom = 10.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .bouncyClick(0.92f) { openAlbum = null; openArtist = null }
+                                .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Obsidian.TextPrimary, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(tab.label, style = ObsidianType.Caption, color = Obsidian.TextPrimary)
+                        }
+                    }
+                    Text(
+                        title,
+                        style = ObsidianType.Welcome.copy(fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-1).sp),
+                        color = Obsidian.TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (album != null) {
+                        Text(album.artist, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
+            }
+            if (!inDetail && !searching) {
+                item(key = "tabs", contentType = "tabs") {
+                    HomeTabs(tabPosition, onSelect = { tab = it }, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 14.dp))
+                }
+            }
+            if (showSongs) {
+                if (songs.isNotEmpty() && !searching) {
+                    item(key = "actions", contentType = "actions") {
+                        Row(
+                            Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            ActionPill("Play", Icons.Rounded.PlayArrow, filled = true, modifier = Modifier.weight(1f)) {
+                                onPlayList(songs, songs.first(), from)
+                            }
+                            ActionPill("Shuffle", Icons.Rounded.Shuffle, filled = false, modifier = Modifier.weight(1f)) {
+                                val mixed = songs.shuffled()
+                                onPlayList(mixed, mixed.first(), from)
+                            }
+                        }
+                    }
+                }
+                if (songs.isEmpty()) {
+                    item(key = "empty", contentType = "empty") {
+                        val (icon, ttl, body) = when {
+                            searching -> Triple(Icons.Rounded.SearchOff, "No matches", "Nothing in ${p.view.label} matches “${query.trim()}”.")
+                            p.view == LibraryView.FAVORITES -> Triple(Icons.Rounded.Star, "Nothing starred yet", "Open a song's player and tap the star to keep it here.")
+                            p.view == LibraryView.RECENT || p.view == LibraryView.MOST_PLAYED ->
+                                Triple(Icons.Rounded.PlayCircle, "Nothing played yet", "Songs you listen to show up here.")
+                            else -> Triple(Icons.Rounded.MusicNote, "No songs", "There is nothing in this view.")
+                        }
+                        StateCard(
+                            icon = icon,
+                            title = ttl,
+                            body = body,
+                            accent = accent,
+                            actionLabel = if (searching) null else "Browse Latest",
+                            onAction = if (searching) null else onBrowseLatest,
+                            modifier = Modifier.padding(horizontal = 32.dp).padding(top = 40.dp).animateItem(),
+                        )
+                    }
+                }
+                itemsIndexed(songs, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
+                    val isCurrent = track.id == current?.id
+                    SongTile(
+                        track = track,
+                        isCurrent = isCurrent,
+                        isPlaying = isPlaying && isCurrent,
+                        accent = accent,
+                        first = index == 0,
+                        last = index == songs.lastIndex,
+                        index = index,
+                        onClick = { if (inDetail) onPlayList(songs, track, from) else onPlay(track) },
+                        onLongClick = { onMenu(track) },
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(220),
+                            placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                            fadeOutSpec = tween(160),
+                        ),
+                    )
+                }
+            } else if (p.tab == HomeTab.Albums) {
+                val rows = albums.chunked(2)
+                itemsIndexed(rows, key = { _, r -> r.first().key }, contentType = { _, _ -> "albumRow" }) { index, row ->
+                    Row(
+                        Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        row.forEachIndexed { col, a ->
+                            AlbumCard(a, index * 2 + col, Modifier.weight(1f)) { openAlbum = a.key }
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            } else {
+                itemsIndexed(artists, key = { _, a -> a.name }, contentType = { _, _ -> "artist" }) { index, a ->
+                    ArtistRow(a, index) { openArtist = a.name }
+                }
+            }
+        }
+    }
+}
+
+/** Sliding segmented switch: a bright pill glides under the labels on a spring. */
+@Composable
+private fun HomeTabs(position: Float, onSelect: (HomeTab) -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(28.dp)
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .padding(4.dp),
+    ) {
+        val w = maxWidth / HomeTab.values().size
+        Box(
+            Modifier
+                .offset { IntOffset((w.toPx() * position).roundToInt(), 0) }
+                .width(w)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color.White)
+        )
+        Row(Modifier.fillMaxSize()) {
+            HomeTab.values().forEach { t ->
+                val on = kotlin.math.abs(position - t.ordinal) < 0.5f
+                val fg by animateColorAsState(if (on) Obsidian.Ink else Obsidian.TextSecondary, tween(200), label = "tabFg")
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().bouncyClick(0.94f) { onSelect(t) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(t.label, style = ObsidianType.Button, color = fg)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionPill(label: String, icon: ImageVector, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(if (filled) Color.White else Color.White.copy(alpha = 0.10f))
+            .bouncyClick(0.94f, onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = if (filled) Obsidian.Ink else Obsidian.TextPrimary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = ObsidianType.Button, color = if (filled) Obsidian.Ink else Obsidian.TextPrimary)
+    }
+}
+
+@Composable
+private fun AlbumCard(album: AlbumItem, index: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val rise = remember { Animatable(if (index < 8) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (rise.value < 1f) {
+            delay(index * 45L)
+            rise.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 260f))
+        }
+    }
+    Column(
+        modifier
+            .graphicsLayer {
+                alpha = rise.value
+                val sc = 0.9f + 0.1f * rise.value
+                scaleX = sc; scaleY = sc
+                translationY = (1f - rise.value) * 40.dp.toPx()
+            }
+            .bouncyClick(0.95f, onClick),
+    ) {
+        Artwork(album.cover, RoundedCornerShape(34.dp), Modifier.fillMaxWidth().aspectRatio(1f), large = true)
+        Text(album.name, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+        Text(album.artist, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+@Composable
+private fun ArtistRow(artist: ArtistItem, index: Int, onClick: () -> Unit) {
+    val rise = remember { Animatable(if (index < 10) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (rise.value < 1f) {
+            delay(index * 30L)
+            rise.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 300f))
+        }
+    }
+    Row(
+        Modifier
+            .padding(horizontal = 24.dp)
+            .fillMaxWidth()
+            .graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 30.dp.toPx() }
+            .clip(RoundedCornerShape(26.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .bouncyClick(0.97f, onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Artwork(artist.cover, CircleShape, Modifier.size(54.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(artist.name, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (artist.tracks.size == 1) "1 song" else "${artist.tracks.size} songs", style = ObsidianType.RowSub, color = Obsidian.TextSecondary)
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Obsidian.TextTertiary)
     }
 }
 
@@ -505,14 +705,16 @@ private fun LibraryView.icon(): ImageVector = when (this) {
 }
 
 @Composable
-private fun TrackRow(
+private fun SongTile(
     track: Track,
     isCurrent: Boolean,
     isPlaying: Boolean,
     accent: Color,
+    first: Boolean,
+    last: Boolean,
+    index: Int,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    index: Int,
     modifier: Modifier = Modifier,
 ) {
     val scale = remember { Animatable(1f) }
@@ -525,26 +727,27 @@ private fun TrackRow(
     }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    val wash by animateFloatAsState(if (isCurrent) 1f else 0f, tween(300), label = "wash")
-    // The cover is a record: it spins slowly while this song plays.
-    val spin = remember { Animatable(0f) }
-    LaunchedEffect(isPlaying) {
-        if (isPlaying) {
-            while (true) {
-                val start = spin.value % 360f
-                spin.snapTo(start)
-                spin.animateTo(start + 360f, tween(((360f - start) / 360f * 7000f).toInt().coerceAtLeast(1), easing = LinearEasing))
-            }
-        }
-    }
-    Column(
+    val bg by animateColorAsState(if (isCurrent) accent.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.07f), tween(320), label = "tileBg")
+    // Grouped list: the ends are big and round, the middles nearly square.
+    val big = 30.dp
+    val small = 8.dp
+    val shape = RoundedCornerShape(
+        topStart = if (first) big else small,
+        topEnd = if (first) big else small,
+        bottomStart = if (last) big else small,
+        bottomEnd = if (last) big else small,
+    )
+    Row(
         modifier
+            .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .graphicsLayer {
                 scaleX = scale.value; scaleY = scale.value
                 alpha = rise.value
                 translationY = (1f - rise.value) * 36.dp.toPx()
             }
+            .clip(shape)
+            .background(bg)
             .pointerInput(track.id) {
                 detectTapGestures(
                     onPress = {
@@ -559,47 +762,27 @@ private fun TrackRow(
                     },
                 )
             }
-            .drawBehind {
-                if (wash > 0f) {
-                    drawRect(Color.White.copy(alpha = 0.07f * wash))
-                    drawRect(Obsidian.Signal.copy(alpha = wash), size = Size(4.dp.toPx() * wash, size.height))
-                }
-            },
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(58.dp).graphicsLayer { rotationZ = spin.value }, contentAlignment = Alignment.Center) {
-                Artwork(track, CircleShape, Modifier.size(58.dp))
-                // Spindle hole.
-                Box(Modifier.size(11.dp).clip(CircleShape).background(Obsidian.Base).border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape))
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    track.title,
-                    style = ObsidianType.RowTitle,
-                    color = if (isCurrent) Obsidian.Signal else Obsidian.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(track.artist, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.width(12.dp))
-            AnimatedContent(
-                targetState = isCurrent,
-                transitionSpec = {
-                    (fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.55f, stiffness = 500f), initialScale = 0.5f)) togetherWith
-                        (fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.5f))
-                },
-                label = "rowTrailing",
-            ) { cur ->
-                if (cur) Equalizer(playing = isPlaying, color = Obsidian.Signal)
-                else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
-            }
+        Artwork(track, RoundedCornerShape(18.dp), Modifier.size(54.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(track.title, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, style = ObsidianType.RowSub, color = if (isCurrent) Obsidian.TextPrimary.copy(alpha = 0.8f) else Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Box(Modifier.padding(start = 98.dp, end = 24.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
+        Spacer(Modifier.width(12.dp))
+        AnimatedContent(
+            targetState = isCurrent,
+            transitionSpec = {
+                (fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.55f, stiffness = 500f), initialScale = 0.5f)) togetherWith
+                    (fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.5f))
+            },
+            label = "rowTrailing",
+        ) { cur ->
+            if (cur) Equalizer(playing = isPlaying, color = Color.White)
+            else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
+        }
     }
 }
 

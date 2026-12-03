@@ -272,6 +272,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         c.play()
     }
 
+    /** Play an explicit list (an album, an artist, a shuffled mix) starting from [start]. */
+    fun playList(tracks: List<Track>, start: Track, from: String) {
+        val c = controller ?: return
+        val index = tracks.indexOfFirst { it.id == start.id }
+        if (index < 0) return
+        c.setMediaItems(tracks.map(::toMediaItem), index, 0L)
+        queueIds = tracks.map { it.id }
+        _state.update { it.copy(playingFrom = from) }
+        c.prepare()
+        c.play()
+    }
+
     /** Long-press a song: it plays right after the current one (or now, if nothing is queued). */
     fun playNext(track: Track) {
         val c = controller ?: return

@@ -18,8 +18,8 @@ android {
         applicationId = "com.obsidian.music"
         minSdk = 36
         targetSdk = 36
-        versionCode = 11
-        versionName = "2.4.0"
+        versionCode = 12
+        versionName = "2.5.0"
     }
 
     buildTypes {

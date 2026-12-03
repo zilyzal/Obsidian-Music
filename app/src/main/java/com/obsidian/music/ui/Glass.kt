@@ -234,3 +234,24 @@ fun DotGridBackground(modifier: Modifier = Modifier) {
             }
     )
 }
+
+/**
+ * Tonal background: a deep shade of the current cover's colour, lighter at the top and falling
+ * to near-black, so the whole app takes on the song's mood. Colours glide when the song changes.
+ */
+@Composable
+fun TonalBackground(accent: Color, modifier: Modifier = Modifier) {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(accent.toArgb(), hsv)
+    val topTone = Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.75f).coerceIn(0.35f, 0.7f), 0.34f)))
+    val midTone = Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.7f).coerceIn(0.35f, 0.65f), 0.15f)))
+    val top by animateColorAsState(topTone, tween(900), label = "toneTop")
+    val mid by animateColorAsState(midTone, tween(900), label = "toneMid")
+    Box(
+        modifier
+            .fillMaxSize()
+            .drawBehind {
+                drawRect(Brush.verticalGradient(0f to top, 0.45f to mid, 1f to Color(0xFF050507)))
+            }
+    )
+}

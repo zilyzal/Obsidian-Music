@@ -158,7 +158,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
         Box(Modifier.fillMaxSize()) {
             // Everything the floating glass refracts: background glows and the song list.
             Box(Modifier.fillMaxSize().layerBackdrop(homeLayer)) {
-                if (hasAudio) DotGridBackground() else AmbientBackground(accent, backdrop = AmbientScene.Welcome)
+                if (hasAudio) TonalBackground(accent) else AmbientBackground(accent, backdrop = AmbientScene.Welcome)
 
                 when {
                     !hasAudio -> WelcomeScreen(accent = accent, blocked = blocked) {
@@ -215,6 +215,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                         onMenu = { menuTrack = it },
                         onBrowseLatest = { vm.setView(LibraryView.LATEST) },
                         onOpenView = { vm.setView(it) },
+                        onPlayList = { list, start, from -> vm.playList(list, start, from) },
                     )
                 }
 
