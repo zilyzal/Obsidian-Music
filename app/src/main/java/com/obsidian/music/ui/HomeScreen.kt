@@ -98,6 +98,16 @@ import com.obsidian.music.data.PlayStats
 import com.obsidian.music.data.Track
 import com.obsidian.music.data.arranged
 import com.obsidian.music.data.matching
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Height of the floating top bar's controls; the list starts below it and scrolls under it. */
@@ -139,24 +149,46 @@ fun HomeList(
         label = "viewSwitch",
     ) { v ->
         val tracks = remember(library, favorites, stats, v, query) { library.arranged(v, favorites, stats).matching(query) }
+        // Big cards for what you were just listening to (or the newest songs); hidden while searching.
+        val spotlight = remember(library, stats, v, query) {
+            if (query.isNotBlank() || v != LibraryView.LATEST) emptyList()
+            else library.arranged(LibraryView.RECENT, favorites, stats).take(8).ifEmpty { library.take(8) }
+        }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 14.dp, bottom = bottom + bottomPadding + 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             item(key = "header", contentType = "header") {
-                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 14.dp)) {
-                    Text(
-                        v.label,
-                        style = ObsidianType.Welcome.copy(fontSize = 44.sp, lineHeight = 48.sp, letterSpacing = (-1.2).sp),
-                        color = Obsidian.TextPrimary,
-                    )
-                    Text(
-                        if (tracks.size == 1) "1 song" else "${tracks.size} songs",
-                        style = ObsidianType.RowSub,
-                        color = Obsidian.TextSecondary,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
+                Text(
+                    v.label,
+                    style = ObsidianType.Welcome.copy(fontSize = 46.sp, lineHeight = 50.sp, letterSpacing = (-1.4).sp),
+                    color = Obsidian.TextPrimary,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
+                )
+            }
+            if (spotlight.isNotEmpty()) {
+                item(key = "spotlight", contentType = "spotlight") {
+                    val rowState = rememberLazyListState()
+                    LazyRow(
+                        state = rowState,
+                        flingBehavior = rememberSnapFlingBehavior(rowState),
+                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.padding(bottom = 22.dp),
+                    ) {
+                        itemsIndexed(spotlight, key = { _, t -> t.id }) { i, t ->
+                            SpotlightCard(
+                                track = t,
+                                index = i,
+                                isCurrent = t.id == current?.id,
+                                isPlaying = isPlaying && t.id == current?.id,
+                                accent = if (t.id == current?.id) accent else Obsidian.Accent,
+                                onClick = { onPlay(t) },
+                                onLongClick = { onMenu(t) },
+                            )
+                        }
+                    }
                 }
             }
             if (tracks.isEmpty()) {
@@ -183,7 +215,7 @@ fun HomeList(
                     )
                 }
             }
-            items(tracks, key = { it.id }, contentType = { "track" }) { track ->
+            itemsIndexed(tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
                 val isCurrent = track.id == current?.id
                 TrackRow(
                     track = track,
@@ -194,6 +226,7 @@ fun HomeList(
                     accent = if (isCurrent) accent else Obsidian.Accent,
                     onClick = { onPlay(track) },
                     onLongClick = { onMenu(track) },
+                    index = index,
                     modifier = Modifier.animateItem(
                         fadeInSpec = tween(220),
                         placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
@@ -494,31 +527,35 @@ private fun TrackRow(
     accent: Color,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    index: Int,
     modifier: Modifier = Modifier,
 ) {
-    val highlight by animateColorAsState(
-        if (isCurrent) accent.copy(alpha = 0.15f) else Color.Transparent,
-        tween(350),
-        label = "rowHighlight",
-    )
-    val edge by animateColorAsState(
-        if (isCurrent) Color.White.copy(alpha = 0.16f) else Color.Transparent,
-        tween(350),
-        label = "rowEdge",
-    )
     val scale = remember { Animatable(1f) }
+    // The first screenful rises in one row after another.
+    val rise = remember { Animatable(if (index < 10) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (rise.value < 1f) {
+            delay(index * 28L)
+            rise.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 300f))
+        }
+    }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(22.dp)
+    val ring by animateFloatAsState(if (isCurrent) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 300f), label = "ring")
+    val coverShape = RoundedCornerShape(percent = 34)
     Row(
         modifier
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 24.dp)
             .fillMaxWidth()
-            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+            .graphicsLayer {
+                scaleX = scale.value; scaleY = scale.value
+                alpha = rise.value
+                translationY = (1f - rise.value) * 36.dp.toPx()
+            }
             .pointerInput(track.id) {
                 detectTapGestures(
                     onPress = {
-                        scope.launch { scale.animateTo(0.97f, spring(dampingRatio = 0.6f, stiffness = 600f)) }
+                        scope.launch { scale.animateTo(0.96f, spring(dampingRatio = 0.6f, stiffness = 600f)) }
                         tryAwaitRelease()
                         scope.launch { scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 380f)) }
                     },
@@ -529,16 +566,35 @@ private fun TrackRow(
                     },
                 )
             }
-            .clip(shape)
-            .background(highlight)
-            .border(1.dp, edge, shape)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(track, RoundedCornerShape(15.dp), Modifier.size(52.dp))
-        Spacer(Modifier.width(14.dp))
+        Box(
+            Modifier
+                .size(60.dp)
+                .drawBehind {
+                    if (ring > 0f) {
+                        drawRoundRect(
+                            accent.copy(alpha = 0.55f * ring),
+                            topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()),
+                            size = Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()),
+                            cornerRadius = CornerRadius(24.dp.toPx()),
+                            style = Stroke(2.dp.toPx()),
+                        )
+                    }
+                },
+        ) {
+            Artwork(track, coverShape, Modifier.size(60.dp))
+        }
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(track.title, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                track.title,
+                style = ObsidianType.RowTitle,
+                color = if (isCurrent) accent else Obsidian.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text(track.artist, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(12.dp))
@@ -550,11 +606,77 @@ private fun TrackRow(
             },
             label = "rowTrailing",
         ) { cur ->
-            if (cur) {
-                Equalizer(playing = isPlaying, color = accent)
-            } else {
-                Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
+            if (cur) Equalizer(playing = isPlaying, color = accent)
+            else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
+        }
+    }
+}
+
+/** A tall cover card for the spotlight shelf: the artwork fills it, the title sits on a dark fade. */
+@Composable
+private fun SpotlightCard(
+    track: Track,
+    index: Int,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val scale = remember { Animatable(1f) }
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(80L + index * 60L)
+        enter.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 220f))
+    }
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(38.dp)
+    Box(
+        Modifier
+            .size(width = 218.dp, height = 276.dp)
+            .graphicsLayer {
+                scaleX = scale.value * (0.85f + 0.15f * enter.value)
+                scaleY = scale.value * (0.85f + 0.15f * enter.value)
+                alpha = enter.value
+                translationX = (1f - enter.value) * 60.dp.toPx()
             }
+            .clip(shape)
+            .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.04f), accent.copy(alpha = 0.30f))), shape)
+            .pointerInput(track.id) {
+                detectTapGestures(
+                    onPress = {
+                        scope.launch { scale.animateTo(0.95f, spring(dampingRatio = 0.6f, stiffness = 600f)) }
+                        tryAwaitRelease()
+                        scope.launch { scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 380f)) }
+                    },
+                    onTap = { onClick() },
+                    onLongPress = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongClick()
+                    },
+                )
+            },
+    ) {
+        Artwork(track, shape, Modifier.fillMaxSize(), large = true)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.82f)))
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
+            Text(track.title, style = ObsidianType.CardTitle.copy(fontSize = 20.sp, lineHeight = 24.sp), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, style = ObsidianType.RowSub, color = Color.White.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        if (isCurrent) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) { Equalizer(playing = isPlaying, color = accent) }
         }
     }
 }
