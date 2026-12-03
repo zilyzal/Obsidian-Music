@@ -52,16 +52,16 @@ enum class GlassStyle(
     val aberration: Boolean,
 ) {
     /** Small pills and round buttons that float over the list. */
-    Pill(blur = 4.dp, refractionHeight = 14.dp, refractionAmount = 26.dp, surface = 0.30f, aberration = true),
+    Pill(blur = 2.dp, refractionHeight = 18.dp, refractionAmount = 40.dp, surface = 0.16f, aberration = true),
 
     /** Mini player and menus: frosted enough that nothing behind competes with their text. */
-    Panel(blur = 14.dp, refractionHeight = 18.dp, refractionAmount = 32.dp, surface = 0.50f, aberration = true),
+    Panel(blur = 9.dp, refractionHeight = 22.dp, refractionAmount = 46.dp, surface = 0.36f, aberration = true),
 
     /** Thick lens for the big play button and the player deck. */
-    Lens(blur = 3.dp, refractionHeight = 22.dp, refractionAmount = 40.dp, surface = 0.16f, aberration = true),
+    Lens(blur = 1.5.dp, refractionHeight = 28.dp, refractionAmount = 58.dp, surface = 0.07f, aberration = true),
 
     /** Bottom sheets over the player: heavy frost, gentle rim. */
-    Sheet(blur = 20.dp, refractionHeight = 20.dp, refractionAmount = 30.dp, surface = 0.58f, aberration = false),
+    Sheet(blur = 16.dp, refractionHeight = 24.dp, refractionAmount = 38.dp, surface = 0.52f, aberration = true),
 
     /** Seek thumb: clear glass that magnifies the bar beneath it. */
     Thumb(blur = 0.5.dp, refractionHeight = 8.dp, refractionAmount = 18.dp, surface = 0f, aberration = true),
@@ -85,7 +85,15 @@ private fun Modifier.specularRim(shape: Shape, strength: Float, accent: Color, t
             start = Offset(dx, dy),
             end = Offset(size.width + dx, size.height + dy),
         )
-        drawOutline(shape.createOutline(size, layoutDirection, this), brush, style = Stroke(1.dp.toPx()))
+        val outline = shape.createOutline(size, layoutDirection, this)
+        // Glass thickness: a soft inner band, a bright crisp rim, and light pooling along the bottom edge.
+        drawOutline(outline, Color.White.copy(alpha = 0.07f * strength), style = Stroke(5.dp.toPx()))
+        drawOutline(outline, brush, style = Stroke(1.3.dp.toPx()))
+        drawOutline(
+            outline,
+            Brush.verticalGradient(0.55f to Color.Transparent, 1f to accent.copy(alpha = 0.34f * strength)),
+            style = Stroke(2.dp.toPx()),
+        )
     }
 
 private val sheen = Brush.verticalGradient(
@@ -129,8 +137,8 @@ fun Modifier.liquidGlass(
             layerBlock = {
                 val p = press()
                 // A drop bulges a little wider than it grows tall.
-                scaleX = 1f + 0.075f * p
-                scaleY = 1f + 0.055f * p
+                scaleX = 1f + 0.10f * p
+                scaleY = 1f + 0.045f * p
             },
             onDrawSurface = {
                 drawRect(Obsidian.Ink.copy(alpha = style.surface))
@@ -164,8 +172,9 @@ fun Modifier.liquidClickable(
     val anim = press.anim
     val latest = rememberUpdatedState(onClick)
     this.pointerInput(press) {
-        val down = spring<Float>(dampingRatio = 0.55f, stiffness = 420f)
-        val up = spring<Float>(dampingRatio = 0.38f, stiffness = 260f)
+        val down = spring<Float>(dampingRatio = 0.5f, stiffness = 420f)
+        // Underdamped on release: the drop wobbles like a jelly before it settles.
+        val up = spring<Float>(dampingRatio = 0.2f, stiffness = 240f)
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             scope.launch { anim.animateTo(1f, down) }

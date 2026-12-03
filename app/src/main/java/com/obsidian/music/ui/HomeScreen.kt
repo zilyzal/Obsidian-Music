@@ -121,6 +121,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.ChevronRight
 import kotlin.math.roundToInt
+import androidx.compose.ui.draw.shadow
 import kotlinx.coroutines.launch
 
 /** Height of the floating top bar's controls; the list starts below it and scrolls under it. */
@@ -160,7 +161,7 @@ fun HomeList(
     var openAlbum by rememberSaveable { mutableStateOf<Long?>(null) }
     var openArtist by rememberSaveable { mutableStateOf<String?>(null) }
     val searching = query.isNotBlank()
-    val tabPosition by animateFloatAsState(tab.ordinal.toFloat(), spring(dampingRatio = 0.72f, stiffness = 380f), label = "tabPos")
+    val tabPosition by animateFloatAsState(tab.ordinal.toFloat(), spring(dampingRatio = 0.5f, stiffness = 300f), label = "tabPos")
 
     val albums = remember(library) {
         library.groupBy { it.albumId }.map { (id, list) ->
@@ -220,8 +221,14 @@ fun HomeList(
                             Text(tab.label, style = ObsidianType.Caption, color = Obsidian.TextPrimary)
                         }
                     }
+                    val pop = remember(title) { Animatable(0.78f) }
+                    LaunchedEffect(title) { pop.animateTo(1f, spring(dampingRatio = 0.33f, stiffness = 240f)) }
                     Text(
                         title,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = pop.value; scaleY = pop.value
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 1f)
+                        },
                         style = ObsidianType.Welcome.copy(fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-1).sp),
                         color = Obsidian.TextPrimary,
                         maxLines = 2,
@@ -234,7 +241,7 @@ fun HomeList(
             }
             if (!inDetail && !searching) {
                 item(key = "tabs", contentType = "tabs") {
-                    HomeTabs(tabPosition, onSelect = { tab = it }, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 14.dp))
+                    HomeTabs(tabPosition, accent, onSelect = { tab = it }, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 14.dp))
                 }
             }
             if (showSongs) {
@@ -244,10 +251,10 @@ fun HomeList(
                             Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp).fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            ActionPill("Play", Icons.Rounded.PlayArrow, filled = true, modifier = Modifier.weight(1f)) {
+                            ActionPill("Play", Icons.Rounded.PlayArrow, filled = true, accent = accent, modifier = Modifier.weight(1f)) {
                                 onPlayList(songs, songs.first(), from)
                             }
-                            ActionPill("Shuffle", Icons.Rounded.Shuffle, filled = false, modifier = Modifier.weight(1f)) {
+                            ActionPill("Shuffle", Icons.Rounded.Shuffle, filled = false, accent = accent, modifier = Modifier.weight(1f)) {
                                 val mixed = songs.shuffled()
                                 onPlayList(mixed, mixed.first(), from)
                             }
@@ -301,7 +308,7 @@ fun HomeList(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         row.forEachIndexed { col, a ->
-                            AlbumCard(a, index * 2 + col, Modifier.weight(1f)) { openAlbum = a.key }
+                            AlbumCard(a, index * 2 + col, accent, Modifier.weight(1f)) { openAlbum = a.key }
                         }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
@@ -317,7 +324,7 @@ fun HomeList(
 
 /** Sliding segmented switch: a bright pill glides under the labels on a spring. */
 @Composable
-private fun HomeTabs(position: Float, onSelect: (HomeTab) -> Unit, modifier: Modifier = Modifier) {
+private fun HomeTabs(position: Float, accent: Color, onSelect: (HomeTab) -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(28.dp)
     BoxWithConstraints(
         modifier
@@ -333,13 +340,19 @@ private fun HomeTabs(position: Float, onSelect: (HomeTab) -> Unit, modifier: Mod
                 .offset { IntOffset((w.toPx() * position).roundToInt(), 0) }
                 .width(w)
                 .fillMaxHeight()
+                .graphicsLayer {
+                    // The drop stretches toward where it is going, then snaps back round.
+                    val d = kotlin.math.abs(position - kotlin.math.round(position)).coerceIn(0f, 0.5f)
+                    scaleX = 1f + d * 0.7f
+                    scaleY = 1f - d * 0.25f
+                }
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color.White)
+                .background(Brush.horizontalGradient(listOf(accent, iris(accent))))
         )
         Row(Modifier.fillMaxSize()) {
             HomeTab.values().forEach { t ->
                 val on = kotlin.math.abs(position - t.ordinal) < 0.5f
-                val fg by animateColorAsState(if (on) Obsidian.Ink else Obsidian.TextSecondary, tween(200), label = "tabFg")
+                val fg by animateColorAsState(if (on) Color.White else Obsidian.TextSecondary, tween(200), label = "tabFg")
                 Box(
                     Modifier.weight(1f).fillMaxHeight().bouncyClick(0.94f) { onSelect(t) },
                     contentAlignment = Alignment.Center,
@@ -352,24 +365,24 @@ private fun HomeTabs(position: Float, onSelect: (HomeTab) -> Unit, modifier: Mod
 }
 
 @Composable
-private fun ActionPill(label: String, icon: ImageVector, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ActionPill(label: String, icon: ImageVector, filled: Boolean, accent: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
         modifier
             .height(52.dp)
             .clip(CircleShape)
-            .background(if (filled) Color.White else Color.White.copy(alpha = 0.10f))
-            .bouncyClick(0.94f, onClick),
+            .background(if (filled) Brush.horizontalGradient(listOf(accent, iris(accent))) else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.12f))))
+            .bouncyClick(0.92f, onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = if (filled) Obsidian.Ink else Obsidian.TextPrimary, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
-        Text(label, style = ObsidianType.Button, color = if (filled) Obsidian.Ink else Obsidian.TextPrimary)
+        Text(label, style = ObsidianType.Button, color = Color.White)
     }
 }
 
 @Composable
-private fun AlbumCard(album: AlbumItem, index: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun AlbumCard(album: AlbumItem, index: Int, accent: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val rise = remember { Animatable(if (index < 8) 0f else 1f) }
     LaunchedEffect(Unit) {
         if (rise.value < 1f) {
@@ -387,7 +400,12 @@ private fun AlbumCard(album: AlbumItem, index: Int, modifier: Modifier = Modifie
             }
             .bouncyClick(0.95f, onClick),
     ) {
-        Artwork(album.cover, RoundedCornerShape(34.dp), Modifier.fillMaxWidth().aspectRatio(1f), large = true)
+        Artwork(
+            album.cover,
+            RoundedCornerShape(34.dp),
+            Modifier.fillMaxWidth().aspectRatio(1f).shadow(16.dp, RoundedCornerShape(34.dp), ambientColor = accent, spotColor = accent),
+            large = true,
+        )
         Text(album.name, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
         Text(album.artist, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
     }
@@ -727,7 +745,12 @@ private fun SongTile(
     }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    val bg by animateColorAsState(if (isCurrent) accent.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.07f), tween(320), label = "tileBg")
+    val bg by animateColorAsState(if (isCurrent) accent.copy(alpha = 0.42f) else accent.copy(alpha = 0.13f), tween(320), label = "tileBg")
+    // A bright band sweeps across the tile the moment it becomes the playing song.
+    val sweep = remember { Animatable(1f) }
+    LaunchedEffect(isCurrent) {
+        if (isCurrent) { sweep.snapTo(0f); sweep.animateTo(1f, tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    }
     // Grouped list: the ends are big and round, the middles nearly square.
     val big = 30.dp
     val small = 8.dp
@@ -748,12 +771,24 @@ private fun SongTile(
             }
             .clip(shape)
             .background(bg)
+            .drawBehind {
+                if (sweep.value < 1f) {
+                    val x = (sweep.value * 1.6f - 0.3f) * size.width
+                    drawRect(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, Color.White.copy(alpha = 0.35f * (1f - sweep.value)), Color.Transparent),
+                            startX = x - size.width * 0.25f,
+                            endX = x + size.width * 0.25f,
+                        )
+                    )
+                }
+            }
             .pointerInput(track.id) {
                 detectTapGestures(
                     onPress = {
-                        scope.launch { scale.animateTo(0.97f, spring(dampingRatio = 0.6f, stiffness = 600f)) }
+                        scope.launch { scale.animateTo(0.96f, spring(dampingRatio = 0.5f, stiffness = 600f)) }
                         tryAwaitRelease()
-                        scope.launch { scale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 380f)) }
+                        scope.launch { scale.animateTo(1f, spring(dampingRatio = 0.28f, stiffness = 320f)) }
                     },
                     onTap = { onClick() },
                     onLongPress = {

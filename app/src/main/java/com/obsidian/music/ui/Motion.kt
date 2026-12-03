@@ -18,11 +18,15 @@ fun Modifier.bouncyClick(pressedScale: Float = 0.96f, onClick: () -> Unit): Modi
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.32f, stiffness = 380f),
         label = "press",
     )
     this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .graphicsLayer {
+            // Jelly: height changes more than width, so the release wobbles tall-then-wide.
+            scaleX = scale
+            scaleY = 1f + (scale - 1f) * 1.7f
+        }
         .clickable(interactionSource = source, indication = null, onClick = onClick)
 }
 
