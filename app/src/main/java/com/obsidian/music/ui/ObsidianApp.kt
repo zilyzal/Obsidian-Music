@@ -158,7 +158,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
         Box(Modifier.fillMaxSize()) {
             // Everything the floating glass refracts: background glows and the song list.
             Box(Modifier.fillMaxSize().layerBackdrop(homeLayer)) {
-                if (hasAudio) TonalBackground(accent) else AmbientBackground(accent, backdrop = AmbientScene.Welcome)
+                TonalBackground(accent)
 
                 when {
                     !hasAudio -> WelcomeScreen(accent = accent, blocked = blocked) {
@@ -427,7 +427,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .padding(horizontal = 40.dp)
-                            .liquidGlass(CircleShape, GlassStyle.Panel, tint = accent, tintAlpha = 0.12f)
+                            .liquidGlass(CircleShape, GlassStyle.Panel, tint = accent, tintAlpha = 0.34f)
                             .padding(horizontal = 18.dp, vertical = 11.dp),
                     )
                 }

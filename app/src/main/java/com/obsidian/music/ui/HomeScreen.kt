@@ -204,7 +204,7 @@ fun HomeList(
             contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 10.dp, bottom = bottom + bottomPadding + 16.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            item(key = "header", contentType = "header") {
+            if (inDetail) item(key = "header", contentType = "header") {
                 Column(Modifier.padding(horizontal = 24.dp).padding(top = 6.dp, bottom = 14.dp)) {
                     if (inDetail) {
                         Row(
@@ -241,14 +241,14 @@ fun HomeList(
             }
             if (!inDetail && !searching) {
                 item(key = "tabs", contentType = "tabs") {
-                    HomeTabs(tabPosition, accent, onSelect = { tab = it }, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 14.dp))
+                    HomeTabs(tabPosition, accent, onSelect = { tab = it }, modifier = Modifier.riseIn(0, 30.dp).padding(horizontal = 24.dp).padding(bottom = 14.dp))
                 }
             }
             if (showSongs) {
                 if (songs.isNotEmpty() && !searching) {
                     item(key = "actions", contentType = "actions") {
                         Row(
-                            Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp).fillMaxWidth(),
+                            Modifier.riseIn(1, 30.dp).padding(horizontal = 24.dp).padding(bottom = 12.dp).fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             ActionPill("Play", Icons.Rounded.PlayArrow, filled = true, accent = accent, modifier = Modifier.weight(1f)) {

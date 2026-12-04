@@ -38,14 +38,14 @@ fun BrightButton(
             .height(height)
             .bouncyClick(0.96f, onClick)
             .clip(RoundedCornerShape(height / 2))
-            .background(Obsidian.TextPrimary)
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Obsidian.Accent, iris(Obsidian.Accent))))
             .padding(horizontal = 26.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             style = if (large) ObsidianType.ButtonLarge else ObsidianType.Button,
-            color = Obsidian.Ink,
+            color = Color.White,
         )
     }
 }
@@ -64,7 +64,8 @@ fun StateCard(
     Column(
         modifier
             .fillMaxWidth()
-            .glassPanel(RoundedCornerShape(36.dp), accent, tintAlpha = 0.10f, sheen = 0.10f, edge = 0.28f)
+            .riseIn(0)
+            .glassPanel(RoundedCornerShape(36.dp), accent, tintAlpha = 0.22f, sheen = 0.10f, edge = 0.28f)
             .padding(start = 28.dp, end = 28.dp, top = 40.dp, bottom = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -72,11 +73,11 @@ fun StateCard(
             Modifier
                 .size(76.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.07f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent, iris(accent))))
+                .border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = Obsidian.TextSecondary, modifier = Modifier.size(34.dp))
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
         }
         Spacer(Modifier.height(22.dp))
         Text(title, style = ObsidianType.CardTitle, color = Obsidian.TextPrimary, textAlign = TextAlign.Center)

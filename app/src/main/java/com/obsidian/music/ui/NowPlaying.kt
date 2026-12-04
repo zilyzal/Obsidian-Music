@@ -119,6 +119,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.ui.draw.clip
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -274,7 +275,7 @@ fun NowPlaying(
                             (fadeIn(tween(260, delayMillis = 40)) + slideInHorizontally(spring(dampingRatio = 0.8f, stiffness = 380f)) { it / 6 }) togetherWith
                                 (fadeOut(tween(120)) + slideOutHorizontally(tween(160)) { -it / 6 })
                         },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).riseIn(1),
                         label = "playerTitle",
                     ) { t ->
                         Column(Modifier.fillMaxWidth()) {
@@ -291,11 +292,11 @@ fun NowPlaying(
                     }
 
                     Spacer(Modifier.height(18.dp))
-                    LiquidSeekBar(isPlaying, positionProvider, durationMs, accent, onSeek, Modifier.padding(horizontal = 8.dp))
+                    LiquidSeekBar(isPlaying, positionProvider, durationMs, accent, onSeek, Modifier.padding(horizontal = 8.dp).riseIn(2))
                     Spacer(Modifier.height(8.dp))
 
                     Row(
-                        Modifier.fillMaxWidth().height(96.dp),
+                        Modifier.fillMaxWidth().height(96.dp).riseIn(3),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -314,9 +315,9 @@ fun NowPlaying(
                                 modifier = Modifier.size(24.dp),
                             )
                         }
-                        SkipButton(Icons.Rounded.SkipPrevious, "Previous", direction = -1f, onClick = onPrevious)
+                        SkipButton(Icons.Rounded.SkipPrevious, "Previous", accent, direction = -1f, onClick = onPrevious)
                         PlayLens(isPlaying, accent, onToggle)
-                        SkipButton(Icons.Rounded.SkipNext, "Next", direction = 1f, onClick = onNext)
+                        SkipButton(Icons.Rounded.SkipNext, "Next", accent, direction = 1f, onClick = onNext)
                         FavoriteStar(favorite = favorite, accent = accent) {
                             haptics.performHapticFeedback(if (favorite) HapticFeedbackType.ToggleOff else HapticFeedbackType.Confirm)
                             onFavorite()
@@ -411,11 +412,11 @@ private fun PlayerBackground(track: Track, accent: Color, modifier: Modifier = M
     }
     val vivid = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) }) }
     Box(modifier.fillMaxSize().background(Obsidian.Base)) {
-        AmbientBackground(accent, backdrop = AmbientScene.Player)
+        TonalBackground(accent)
         Crossfade(targetState = ambient, animationSpec = tween(600), label = "ambientCover") { bmp ->
             if (bmp != null) {
                 val image = remember(bmp) { bmp.asImageBitmap() }
-                Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = 0.62f }) {
+                Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = 0.40f }) {
                     drawImage(
                         image,
                         dstSize = IntSize(size.width.toInt(), size.height.toInt()),
@@ -559,7 +560,7 @@ private fun PlayLens(isPlaying: Boolean, accent: Color, onToggle: () -> Unit) {
 
 /** Skip arrow that nudges in its direction when tapped. */
 @Composable
-private fun SkipButton(icon: ImageVector, description: String, direction: Float, onClick: () -> Unit) {
+private fun SkipButton(icon: ImageVector, description: String, accent: Color, direction: Float, onClick: () -> Unit) {
     val scope = rememberCoroutineScope()
     val nudge = remember { Animatable(0f) }
     Box(
@@ -572,7 +573,9 @@ private fun SkipButton(icon: ImageVector, description: String, direction: Float,
                     nudge.animateTo(1f, tween(90))
                     nudge.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = 420f))
                 }
-            },
+            }
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.30f), iris(accent).copy(alpha = 0.18f)))),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -644,6 +647,7 @@ private fun UtilityBar(
 ) {
     Row(
         Modifier
+            .riseIn(4)
             .liquidGlass(CircleShape, GlassStyle.Pill)
             .height(48.dp)
             .padding(horizontal = 6.dp),

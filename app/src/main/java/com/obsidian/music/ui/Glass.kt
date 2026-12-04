@@ -240,7 +240,12 @@ fun DotGridBackground(modifier: Modifier = Modifier) {
  * to near-black, so the whole app takes on the song's mood. Colours glide when the song changes.
  */
 @Composable
-fun TonalBackground(accent: Color, modifier: Modifier = Modifier) {
+fun TonalBackground(accent: Color, modifier: Modifier = Modifier, drifting: Boolean = true) {
+    val drift = if (drifting) androidx.compose.animation.core.rememberInfiniteTransition(label = "tonalDrift").animateFloat(
+        0f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(tween(16000, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "tonalDriftP",
+    ) else null
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(accent.toArgb(), hsv)
     val topTone = Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.9f).coerceIn(0.5f, 0.85f), 0.44f)))
@@ -255,8 +260,8 @@ fun TonalBackground(accent: Color, modifier: Modifier = Modifier) {
             .drawBehind {
                 drawRect(Brush.verticalGradient(0f to top, 0.45f to mid, 1f to Color(0xFF050507)))
                 val big = size.maxDimension
-                drawRect(Brush.radialGradient(listOf(glowA.copy(alpha = 0.40f), Color.Transparent), Offset(size.width * 0.05f, size.height * 0.10f), big * 0.65f))
-                drawRect(Brush.radialGradient(listOf(glowB.copy(alpha = 0.34f), Color.Transparent), Offset(size.width * 1.0f, size.height * 0.55f), big * 0.6f))
+                drawRect(Brush.radialGradient(listOf(glowA.copy(alpha = 0.40f), Color.Transparent), Offset(size.width * (0.05f + 0.35f * (drift?.value ?: 0f)), size.height * (0.10f + 0.08f * (drift?.value ?: 0f))), big * 0.65f))
+                drawRect(Brush.radialGradient(listOf(glowB.copy(alpha = 0.34f), Color.Transparent), Offset(size.width * (1.0f - 0.4f * (drift?.value ?: 0f)), size.height * (0.55f - 0.2f * (drift?.value ?: 0f))), big * 0.6f))
                 drawRect(Brush.radialGradient(listOf(glowA.copy(alpha = 0.22f), Color.Transparent), Offset(size.width * 0.2f, size.height * 1.0f), big * 0.55f))
             }
     )

@@ -193,17 +193,11 @@ fun Modifier.liquidClickable(
 fun Modifier.frostRow(shape: Shape, selected: Boolean, accent: Color): Modifier = this
     .clip(shape)
     .background(
-        if (selected) Brush.linearGradient(listOf(accent.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f)))
-        else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.02f)))
+        if (selected) Brush.linearGradient(listOf(accent.copy(alpha = 0.62f), iris(accent).copy(alpha = 0.50f)))
+        else Brush.linearGradient(listOf(accent.copy(alpha = 0.16f), accent.copy(alpha = 0.08f)))
     )
     .border(
         0.8.dp,
-        Brush.linearGradient(
-            listOf(
-                Color.White.copy(alpha = if (selected) 0.36f else 0.12f),
-                Color.White.copy(alpha = 0.02f),
-                if (selected) accent.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.06f),
-            )
-        ),
+        Brush.linearGradient(listOf(Color.White.copy(alpha = if (selected) 0.40f else 0.14f), Color.White.copy(alpha = 0.02f))),
         shape,
     )

@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 
 /** Springy press feedback: shrinks slightly while held, settles back with a soft overshoot. */
 fun Modifier.bouncyClick(pressedScale: Float = 0.96f, onClick: () -> Unit): Modifier = composed {
@@ -28,6 +29,19 @@ fun Modifier.bouncyClick(pressedScale: Float = 0.96f, onClick: () -> Unit): Modi
             scaleY = 1f + (scale - 1f) * 1.7f
         }
         .clickable(interactionSource = source, indication = null, onClick = onClick)
+}
+
+/** Springs a block up into place with a soft overshoot, staggered by [index]. Runs once when it first appears. */
+fun Modifier.riseIn(index: Int = 0, distance: androidx.compose.ui.unit.Dp = 44.dp): Modifier = composed {
+    val p = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(60L + index * 70L)
+        p.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 260f))
+    }
+    graphicsLayer {
+        alpha = p.value.coerceIn(0f, 1f)
+        translationY = (1f - p.value) * distance.toPx()
+    }
 }
 
 fun formatTime(ms: Long): String {
