@@ -2,7 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    id("app.cash.paparazzi") version "2.0.0-alpha05"
+    id("app.cash.paparazzi") version "1.3.5"
 }
 
 kotlin {
