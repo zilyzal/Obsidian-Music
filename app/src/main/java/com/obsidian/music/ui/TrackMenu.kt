@@ -35,6 +35,12 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,30 +127,45 @@ fun TrackMenu(
                         Text(t.artist, style = ObsidianType.MiniSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                MenuAction(Icons.Rounded.SkipNext, "Play next", accent) { act(onPlayNext) }
-                MenuAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to queue", accent) { act(onQueueEnd) }
+                MenuAction(Icons.Rounded.SkipNext, "Play next", accent, 0) { act(onPlayNext) }
+                MenuAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to queue", accent, 1) { act(onQueueEnd) }
                 MenuAction(
                     if (shownFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     if (shownFavorite) "Remove from favorites" else "Add to favorites",
                     accent,
+                    2,
                 ) { act(onFavorite) }
-                MenuAction(Icons.Rounded.Share, "Share", accent) { act(onShare) }
+                MenuAction(Icons.Rounded.Share, "Share", accent, 3) { act(onShare) }
             }
         }
     }
 }
 
 @Composable
-private fun MenuAction(icon: ImageVector, label: String, accent: Color, onClick: () -> Unit) {
+private fun MenuAction(icon: ImageVector, label: String, accent: Color, index: Int, onClick: () -> Unit) {
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(120L + index * 55L)
+        rise.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 300f))
+    }
     Row(
         Modifier
             .fillMaxWidth()
-            .bouncyClick(0.97f, onClick)
-            .frostRow(RoundedCornerShape(20.dp), selected = false, accent = accent)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .graphicsLayer {
+                alpha = rise.value.coerceIn(0f, 1f)
+                translationY = (1f - rise.value) * 46.dp.toPx()
+            }
+            .bouncyClick(0.96f, onClick)
+            .frostRow(RoundedCornerShape(22.dp), selected = false, accent = accent)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = Obsidian.TextPrimary, modifier = Modifier.size(22.dp))
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(Brush.linearGradient(listOf(accent, iris(accent)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        }
         Spacer(Modifier.width(14.dp))
         Text(label, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary)
     }

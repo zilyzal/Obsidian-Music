@@ -461,8 +461,11 @@ fun TopBar(
     modifier: Modifier = Modifier,
 ) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val drop = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { drop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 220f)) }
     Row(
         modifier
+            .graphicsLayer { translationY = (drop.value - 1f) * 90.dp.toPx(); alpha = drop.value.coerceIn(0f, 1f) }
             .fillMaxWidth()
             .padding(top = top + 12.dp, start = 18.dp, end = 18.dp)
             .height(TopBarHeight),
@@ -511,16 +514,19 @@ private fun ViewPill(view: LibraryView, open: Boolean, onClick: () -> Unit) {
         animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
         label = "chevron",
     )
+    val hue by animateColorAsState(view.hue(), tween(400), label = "viewHue")
     Row(
         Modifier
             .liquidClickable(press, onClick = onClick)
-            .liquidGlass(CircleShape, GlassStyle.Pill, press = { press.value })
+            .liquidGlass(CircleShape, GlassStyle.Pill, tint = hue, tintAlpha = 0.30f, press = { press.value })
             .height(TopBarHeight)
             .animateContentSize(spring(dampingRatio = 0.75f, stiffness = 420f))
             .padding(start = 18.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(hue))
+        Spacer(Modifier.width(7.dp))
         AnimatedContent(
             targetState = view,
             transitionSpec = {
@@ -690,13 +696,13 @@ private fun MenuRow(view: LibraryView, selected: Boolean, accent: Color, onClick
             Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (selected) 0.14f else 0.07f)),
+                .background(view.hue().copy(alpha = if (selected) 0.40f else 0.24f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 view.icon(),
                 contentDescription = null,
-                tint = if (selected) Obsidian.TextPrimary else Color(0xFFB9B8C6),
+                tint = view.hue(),
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -710,6 +716,16 @@ private fun MenuRow(view: LibraryView, selected: Boolean, accent: Color, onClick
             Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Obsidian.TextPrimary, modifier = Modifier.size(20.dp))
         }
     }
+}
+
+private fun LibraryView.hue(): Color = when (this) {
+    LibraryView.LATEST -> Color(0xFF5AC8FA)
+    LibraryView.FAVORITES -> Color(0xFFFFD60A)
+    LibraryView.RECENT -> Color(0xFF30D158)
+    LibraryView.MOST_PLAYED -> Color(0xFFFF6B4A)
+    LibraryView.AZ -> Color(0xFFBF5AF2)
+    LibraryView.OLDEST -> Color(0xFFFF9F0A)
+    LibraryView.LONGEST -> Color(0xFFFF375F)
 }
 
 private fun LibraryView.icon(): ImageVector = when (this) {

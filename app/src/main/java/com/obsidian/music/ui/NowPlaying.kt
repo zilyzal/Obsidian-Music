@@ -115,6 +115,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.PI
 import kotlin.math.sin
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -251,6 +255,7 @@ fun NowPlaying(
                     }
 
                     SwipeArtwork(
+                        playing = isPlaying,
                         track = track,
                         artScale = { artScale },
                         accent = accent,
@@ -437,6 +442,7 @@ private fun PlayerBackground(track: Track, accent: Color, modifier: Modifier = M
 /** Big square cover. Drag sideways to skip: it tilts with the finger and flies off. */
 @Composable
 private fun SwipeArtwork(
+    playing: Boolean,
     track: Track,
     artScale: () -> Float,
     accent: Color,
@@ -492,6 +498,23 @@ private fun SwipeArtwork(
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            if (playing) {
+                // A slow ripple leaves the cover with the beat of being played.
+                val pulse = rememberInfiniteTransition(label = "pulse").animateFloat(
+                    0f, 1f, infiniteRepeatable(tween(2800, easing = LinearOutSlowInEasing)), label = "pulseP",
+                )
+                Canvas(Modifier.size(side)) {
+                    val p = pulse.value
+                    val grow = p * 30.dp.toPx()
+                    drawRoundRect(
+                        accent.copy(alpha = 0.55f * (1f - p)),
+                        topLeft = Offset(-grow, -grow),
+                        size = Size(size.width + grow * 2f, size.height + grow * 2f),
+                        cornerRadius = CornerRadius(48.dp.toPx() + grow),
+                        style = Stroke(2.dp.toPx()),
+                    )
+                }
+            }
             Artwork(
                 track,
                 shape,
@@ -527,7 +550,7 @@ private fun PlayLens(isPlaying: Boolean, accent: Color, onToggle: () -> Unit) {
             .size(width = width, height = 80.dp)
             .shadow(26.dp, lens, ambientColor = accent, spotColor = accent)
             .liquidClickable(press, onClick = onToggle)
-            .liquidGlass(lens, GlassStyle.Lens, tint = accent, tintAlpha = 0.36f, rim = 1.3f, press = { press.value }),
+            .liquidGlass(lens, GlassStyle.Lens, tint = accent, tintAlpha = 0.58f, rim = 1.4f, press = { press.value }),
         contentAlignment = Alignment.Center,
     ) {
         PlayPauseIcon(isPlaying, size = 38, tint = Color.White)

@@ -104,7 +104,7 @@ fun MiniPlayer(
                 shape,
                 GlassStyle.Panel,
                 tint = accent,
-                tintAlpha = 0.10f,
+                tintAlpha = 0.24f,
                 press = { maxOf(press.value, (abs(swipe.value) / travel).coerceIn(0f, 1f) * 0.6f) },
             ),
     ) {
@@ -166,10 +166,14 @@ private fun PlayRing(
                 drawArc(Color.White.copy(alpha = 0.14f), 0f, 360f, false, topLeft, arc, style = Stroke(stroke))
                 val f = (positionProvider() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
                 drawArc(accent, -90f, 360f * f, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
+                drawCircle(
+                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent, iris(accent))),
+                    radius = size.minDimension / 2f - stroke * 2.2f,
+                )
             },
         contentAlignment = Alignment.Center,
     ) {
-        PlayPauseIcon(isPlaying, size = 22)
+        PlayPauseIcon(isPlaying, size = 22, tint = Color.White)
     }
 }
 
