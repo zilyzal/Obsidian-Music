@@ -123,6 +123,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import kotlin.math.roundToInt
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.animation.core.FastOutSlowInEasing
 import kotlinx.coroutines.launch
 
 /** Height of the floating top bar's controls; the list starts below it and scrolls under it. */
@@ -215,9 +216,9 @@ fun HomeList(
 
         androidx.compose.runtime.CompositionLocalProvider(LocalScrollLiquid provides liquid.asState()) {
         LazyColumn(
-            Modifier.fillMaxSize().nestedScroll(liquidConn),
+            Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 10.dp + (if (searching) 0.dp else 66.dp), bottom = bottom + bottomPadding + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (inDetail) item(key = "header", contentType = "header") {
                 Column(Modifier.padding(horizontal = 24.dp).padding(top = 6.dp, bottom = 14.dp)) {
@@ -296,17 +297,9 @@ fun HomeList(
                         track = track,
                         isCurrent = isCurrent,
                         isPlaying = isPlaying && isCurrent,
-                        accent = accent,
-                        first = index == 0,
-                        last = index == songs.lastIndex,
                         index = index,
                         onClick = { if (inDetail) onPlayList(songs, track, from) else onPlay(track) },
                         onLongClick = { onMenu(track) },
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = tween(220),
-                            placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-                            fadeOutSpec = tween(160),
-                        ),
                     )
                 }
             } else if (p.tab == HomeTab.Albums) {
@@ -755,88 +748,59 @@ private fun LibraryView.icon(): ImageVector = when (this) {
     LibraryView.LONGEST -> Icons.Rounded.Timer
 }
 
+/**
+ * One song. Deliberately light: no per-row animators or composed modifiers, every moving part is
+ * read in the draw phase. Rows sit flat on the page; only the playing song gets a bright pill,
+ * which stretches out from the cover with a springy overshoot, while its cover tilts like a sticker
+ * and beats gently. New rows fly in from alternating sides.
+ */
 @Composable
 private fun SongTile(
     track: Track,
     isCurrent: Boolean,
     isPlaying: Boolean,
-    accent: Color,
-    first: Boolean,
-    last: Boolean,
     index: Int,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scale = remember { Animatable(1f) }
-    val rise = remember { Animatable(if (index < 10) 0f else 1f) }
+    val skin = LocalSkin.current
+    val haptics = LocalHapticFeedback.current
+    var pressed by remember { mutableStateOf(false) }
+    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = 500f), label = "press")
+    val cur by animateFloatAsState(if (isCurrent) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 220f), label = "cur")
+    var entered by remember { mutableStateOf(index >= 8) }
     LaunchedEffect(Unit) {
-        if (rise.value < 1f) {
-            delay(index * 28L)
-            rise.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 300f))
+        if (!entered) {
+            delay(index * 45L)
+            entered = true
         }
     }
-    val liquidState = LocalScrollLiquid.current
-    val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
-    val origin = remember { floatArrayOf(0f, 0f) }
-    val ripple = remember { Animatable(1f) }
-    // A bright band sweeps across the tile the moment it becomes the playing song.
-    val sweep = remember { Animatable(1f) }
-    LaunchedEffect(isCurrent) {
-        if (isCurrent) { sweep.snapTo(0f); sweep.animateTo(1f, tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
-    }
-    // Grouped list: the ends are big and round, the middles nearly square.
-    val big = 30.dp
-    val small = 8.dp
-    val shape = RoundedCornerShape(
-        topStart = if (first) big else small,
-        topEnd = if (first) big else small,
-        bottomStart = if (last) big else small,
-        bottomEnd = if (last) big else small,
-    )
+    val enter by animateFloatAsState(if (entered) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 170f), label = "enter")
+    val beat = if (isPlaying) {
+        rememberInfiniteTransition(label = "beat").animateFloat(
+            1f, 1.07f, infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "beatV",
+        )
+    } else null
+
     Row(
         modifier
-            .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .graphicsLayer {
-                val s = liquidState?.value ?: 0f
-                val wob = kotlin.math.abs(s)
-                scaleX = scale.value * (1f + wob * 0.9f)
-                scaleY = scale.value * (1f - wob * 0.7f)
-                alpha = rise.value
-                translationY = (1f - rise.value) * 36.dp.toPx()
-                rotationZ = (1f - rise.value) * (if (index % 2 == 0) -5f else 5f)
-            }
-            .tileGlass(shape, Color.White, if (isCurrent) 0.5f else 0.1f)
-            .drawBehind {
-                if (ripple.value < 1f) {
-                    // Ink spreads from the touch point.
-                    drawCircle(
-                        Color.White.copy(alpha = 0.24f * (1f - ripple.value)),
-                        radius = size.width * 1.15f * ripple.value,
-                        center = Offset(origin[0], origin[1]),
-                    )
-                }
-                if (sweep.value < 1f) {
-                    val x = (sweep.value * 1.6f - 0.3f) * size.width
-                    drawRect(
-                        Brush.horizontalGradient(
-                            listOf(Color.Transparent, Color.White.copy(alpha = 0.35f * (1f - sweep.value)), Color.Transparent),
-                            startX = x - size.width * 0.25f,
-                            endX = x + size.width * 0.25f,
-                        )
-                    )
-                }
+                val side = if (index % 2 == 0) -1f else 1f
+                translationX = (1f - enter) * side * 140.dp.toPx()
+                rotationZ = (1f - enter) * side * 8f
+                alpha = enter.coerceIn(0f, 1f)
+                val s = 1f - 0.04f * press
+                scaleX = s
+                scaleY = s
             }
             .pointerInput(track.id) {
                 detectTapGestures(
-                    onPress = { off ->
-                        origin[0] = off.x; origin[1] = off.y
-                        scope.launch { ripple.snapTo(0f); ripple.animateTo(1f, tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
-                        scope.launch { scale.animateTo(0.96f, spring(dampingRatio = 0.5f, stiffness = 600f)) }
+                    onPress = {
+                        pressed = true
                         tryAwaitRelease()
-                        scope.launch { scale.animateTo(1f, spring(dampingRatio = 0.28f, stiffness = 320f)) }
+                        pressed = false
                     },
                     onTap = { onClick() },
                     onLongPress = {
@@ -845,27 +809,51 @@ private fun SongTile(
                     },
                 )
             }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .drawBehind {
+                val inset = 12.dp.toPx()
+                val full = size.width - inset * 2f
+                val radius = CornerRadius(size.height / 2f)
+                if (press > 0.01f) {
+                    drawRoundRect(Color.White.copy(alpha = 0.10f * press.coerceIn(0f, 1f)), Offset(inset, 0f), Size(full, size.height), radius)
+                }
+                if (cur > 0.01f) {
+                    val w = size.height + (full - size.height) * cur
+                    drawRoundRect(skin.accent, Offset(inset, 0f), Size(w, size.height), radius)
+                }
+            }
+            .padding(start = 20.dp, end = 28.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(track, RoundedCornerShape(19.dp), Modifier.size(56.dp))
-        Spacer(Modifier.width(14.dp))
+        Box(
+            Modifier.graphicsLayer {
+                val b = beat?.value ?: 1f
+                scaleX = b
+                scaleY = b
+                rotationZ = -6f * cur
+            }
+        ) {
+            Artwork(track, RoundedCornerShape(21.dp), Modifier.size(56.dp))
+        }
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(track.title, style = ObsidianType.RowTitle, color = if (isCurrent) LocalSkin.current.onAccent else Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, style = ObsidianType.RowSub, color = if (isCurrent) LocalSkin.current.onAccent.copy(alpha = 0.75f) else Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                track.title,
+                style = ObsidianType.RowTitle,
+                color = if (isCurrent) skin.onAccent else Obsidian.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                track.artist,
+                style = ObsidianType.RowSub,
+                color = if (isCurrent) skin.onAccent.copy(alpha = 0.75f) else Obsidian.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Spacer(Modifier.width(12.dp))
-        AnimatedContent(
-            targetState = isCurrent,
-            transitionSpec = {
-                (fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.55f, stiffness = 500f), initialScale = 0.5f)) togetherWith
-                    (fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.5f))
-            },
-            label = "rowTrailing",
-        ) { cur ->
-            if (cur) Equalizer(playing = isPlaying, color = LocalSkin.current.onAccent)
-            else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
-        }
+        if (isCurrent) Equalizer(playing = isPlaying, color = skin.onAccent)
+        else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
     }
 }
 

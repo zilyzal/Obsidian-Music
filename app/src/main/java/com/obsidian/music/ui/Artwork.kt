@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,6 +149,10 @@ fun rememberAccent(track: Track?): Color {
  */
 @Composable
 fun Artwork(track: Track?, shape: Shape, modifier: Modifier = Modifier, large: Boolean = false) {
+    if (!large) {
+        SmallArtwork(track, shape, modifier)
+        return
+    }
     val context = LocalContext.current.applicationContext
     val bitmap by produceState<Bitmap?>(track?.let { ArtworkLoader.peekSmall(it) }, track?.id, large) {
         if (track == null) {
@@ -191,6 +196,37 @@ fun Artwork(track: Track?, shape: Shape, modifier: Modifier = Modifier, large: B
                     modifier = Modifier.fillMaxSize(0.42f),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Cover for list rows: when the bitmap is already cached it is drawn straight away with no
+ * transition machinery at all; only a cover that has to load fades in.
+ */
+@Composable
+private fun SmallArtwork(track: Track?, shape: Shape, modifier: Modifier) {
+    val context = LocalContext.current.applicationContext
+    val cached = remember(track?.id) { track?.let { ArtworkLoader.peekSmall(it) } }
+    val bitmap by produceState<Bitmap?>(cached, track?.id) {
+        if (track == null) value = null
+        else if (value == null) value = ArtworkLoader.small(context, track)
+    }
+    val bmp = bitmap
+    val fade by animateFloatAsState(if (bmp != null) 1f else 0f, tween(if (cached != null) 0 else 220), label = "coverFade")
+    Box(modifier.clip(shape)) {
+        if (bmp != null) {
+            val image = remember(bmp) { bmp.asImageBitmap() }
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = fade,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            val hue = ((track?.id ?: 0L) * 47 % 360).toFloat()
+            Box(Modifier.fillMaxSize().background(Color.hsv(hue, 0.5f, 0.4f)))
         }
     }
 }
