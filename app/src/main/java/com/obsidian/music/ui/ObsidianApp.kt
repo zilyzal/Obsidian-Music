@@ -381,6 +381,8 @@ fun ObsidianApp(vm: PlayerViewModel) {
                                 repeatOne = state.repeatOne,
                                 favorite = t.id in state.favorites,
                                 accent = accent,
+                                previous = state.previous,
+                                next = state.next,
                                 playingFrom = state.playingFrom ?: "Your music",
                                 durationMs = state.durationMs,
                                 positionProvider = { position },

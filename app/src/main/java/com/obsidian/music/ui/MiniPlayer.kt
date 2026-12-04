@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.obsidian.music.data.Track
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -76,11 +77,12 @@ fun MiniPlayer(
     val haptics = LocalHapticFeedback.current
     val swipe = remember { Animatable(0f) }
     val bump = remember { Animatable(1f) }
+    val currentId by androidx.compose.runtime.rememberUpdatedState(track.id)
     androidx.compose.runtime.LaunchedEffect(track.id) {
         bump.snapTo(0.93f)
         bump.animateTo(1f, spring(dampingRatio = 0.28f, stiffness = 320f))
     }
-    val threshold = with(LocalDensity.current) { 84.dp.toPx() }
+    val threshold = with(LocalDensity.current) { 56.dp.toPx() }
     val travel = with(LocalDensity.current) { 220.dp.toPx() }
 
     Box(
@@ -95,13 +97,18 @@ fun MiniPlayer(
                 state = rememberDraggableState { d -> scope.launch { swipe.snapTo(swipe.value + d * 0.9f) } },
                 onDragStopped = { v ->
                     val go = swipe.value
-                    if (abs(go) > threshold || abs(v) > 2400f) {
+                    if (abs(go) > threshold || abs(v) > 1500f) {
                         haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
                         val dir = if ((if (abs(go) > threshold) go else v) < 0) -1f else 1f
-                        swipe.animateTo(dir * travel, tween(140))
+                        val startId = currentId
+                        swipe.animateTo(dir * travel, tween(120))
                         if (dir < 0) onNext() else onPrevious()
-                        swipe.snapTo(-dir * travel * 0.6f)
-                        swipe.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 380f))
+                        // Keep the old song off-screen until the new one has really arrived, then slide it in.
+                        kotlinx.coroutines.withTimeoutOrNull(600L) {
+                            androidx.compose.runtime.snapshotFlow { currentId }.first { it != startId }
+                        }
+                        swipe.snapTo(-dir * travel * 0.5f)
+                        swipe.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 450f))
                     } else {
                         swipe.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 420f))
                     }

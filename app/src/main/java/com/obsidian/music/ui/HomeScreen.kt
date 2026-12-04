@@ -215,8 +215,10 @@ fun HomeList(
         val showSongs = p.tab == HomeTab.Songs || inDetail
 
         androidx.compose.runtime.CompositionLocalProvider(LocalScrollLiquid provides liquid.asState()) {
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 10.dp + (if (searching) 0.dp else 66.dp), bottom = bottom + bottomPadding + 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -298,6 +300,7 @@ fun HomeList(
                         isCurrent = isCurrent,
                         isPlaying = isPlaying && isCurrent,
                         index = index,
+                        listState = listState,
                         onClick = { if (inDetail) onPlayList(songs, track, from) else onPlay(track) },
                         onLongClick = { onMenu(track) },
                     )
@@ -760,6 +763,7 @@ private fun SongTile(
     isCurrent: Boolean,
     isPlaying: Boolean,
     index: Int,
+    listState: androidx.compose.foundation.lazy.LazyListState,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -791,9 +795,21 @@ private fun SongTile(
                 translationX = (1f - enter) * side * 140.dp.toPx()
                 rotationZ = (1f - enter) * side * 8f
                 alpha = enter.coerceIn(0f, 1f)
-                val s = 1f - 0.04f * press
+                // A 3D wheel: rows tilt away and shrink toward the top and bottom of the screen.
+                val info = listState.layoutInfo
+                val me = info.visibleItemsInfo.firstOrNull { it.key == track.id }
+                var wheel = 0f
+                if (me != null) {
+                    val half = (info.viewportEndOffset - info.viewportStartOffset) / 2f
+                    wheel = ((me.offset + me.size / 2f - info.viewportStartOffset - half) / half.coerceAtLeast(1f)).coerceIn(-1f, 1f)
+                }
+                val w2 = wheel * wheel
+                cameraDistance = 14f * density
+                rotationX = wheel * -26f
+                val s = (1f - 0.04f * press) * (1f - 0.08f * w2)
                 scaleX = s
                 scaleY = s
+                alpha = alpha * (1f - 0.35f * w2)
             }
             .pointerInput(track.id) {
                 detectTapGestures(

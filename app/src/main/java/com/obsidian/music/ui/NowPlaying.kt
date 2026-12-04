@@ -119,6 +119,14 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.rounded.QueueMusic
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -136,6 +144,8 @@ fun NowPlaying(
     durationMs: Long,
     positionProvider: () -> Long,
     upNext: List<QueueEntry>,
+    previous: Track?,
+    next: Track?,
     sleepAtMs: Long?,
     sleepAfterSong: Boolean,
     onSeek: (Long) -> Unit,
@@ -231,12 +241,10 @@ fun NowPlaying(
                 Column(
                     Modifier
                         .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         GlassRoundButton(Icons.Rounded.KeyboardArrowDown, "Close player", onClose, iconSize = 26.dp)
@@ -251,14 +259,14 @@ fun NowPlaying(
                                 textAlign = TextAlign.Center,
                             )
                         }
-                        Spacer(Modifier.size(TopBarHeight))
+                        GlassRoundButton(Icons.Rounded.QueueMusic, "Up next", { sheet = PlayerSheet.UpNext }, iconSize = 24.dp)
                     }
 
-                    SwipeArtwork(
+                    CoverCarousel(
                         playing = isPlaying,
                         track = track,
-                        artScale = { artScale },
-                        accent = accent,
+                        previous = previous,
+                        next = next,
                         artModifier = artModifier,
                         onNext = onNext,
                         onPrevious = onPrevious,
@@ -266,82 +274,95 @@ fun NowPlaying(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
 
-                    // Title and artist slide in the direction the queue moved.
-                    AnimatedContent(
-                        targetState = track,
-                        contentKey = { it.id },
-                        transitionSpec = {
-                            (fadeIn(tween(260, delayMillis = 40)) + slideInHorizontally(spring(dampingRatio = 0.8f, stiffness = 380f)) { it / 6 }) togetherWith
-                                (fadeOut(tween(120)) + slideOutHorizontally(tween(160)) { -it / 6 })
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).riseIn(1),
-                        label = "playerTitle",
-                    ) { t ->
-                        Column(Modifier.fillMaxWidth()) {
-                            Text(t.title, style = ObsidianType.PlayerTitle.copy(fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.8).sp), color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                t.artist,
-                                style = ObsidianType.PlayerArtist,
-                                color = Obsidian.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(18.dp))
-                    LiquidSeekBar(isPlaying, positionProvider, durationMs, accent, onSeek, Modifier.padding(horizontal = 8.dp).riseIn(2))
-                    Spacer(Modifier.height(8.dp))
-
-                    Row(
-                        Modifier.fillMaxWidth().height(96.dp).riseIn(3),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    // The controls live on a solid dock that springs up from the bottom edge.
+                    val dockRise = remember { Animatable(0f) }
+                    LaunchedEffect(Unit) { dockRise.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 200f)) }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { translationY = (1f - dockRise.value) * 420.dp.toPx() }
+                            .clip(RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp))
+                            .background(LocalSkin.current.containerHigh)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 24.dp)
+                            .padding(top = 26.dp, bottom = 14.dp),
                     ) {
-                        val shuffleTint by animateColorAsState(if (shuffle) accent else Obsidian.TextTertiary, tween(250), label = "shuffleTint")
-                        Box(
-                            Modifier.size(48.dp).bouncyClick(0.8f) {
-                                haptics.performHapticFeedback(if (shuffle) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
-                                onShuffle()
+                        // Title and artist slide in the direction the queue moved.
+                        AnimatedContent(
+                            targetState = track,
+                            contentKey = { it.id },
+                            transitionSpec = {
+                                (fadeIn(tween(200, delayMillis = 30)) + slideInHorizontally(spring(dampingRatio = 0.8f, stiffness = 450f)) { it / 6 }) togetherWith
+                                    (fadeOut(tween(100)) + slideOutHorizontally(tween(140)) { -it / 6 })
                             },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Shuffle,
-                                contentDescription = if (shuffle) "Shuffle on" else "Shuffle off",
-                                tint = shuffleTint,
-                                modifier = Modifier.size(24.dp),
-                            )
+                            modifier = Modifier.fillMaxWidth(),
+                            label = "playerTitle",
+                        ) { t ->
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(t.title, style = ObsidianType.PlayerTitle.copy(fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.8).sp), color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    t.artist,
+                                    style = ObsidianType.PlayerArtist,
+                                    color = Obsidian.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
                         }
-                        SkipButton(Icons.Rounded.SkipPrevious, "Previous", accent, direction = -1f, onClick = onPrevious)
-                        PlayLens(isPlaying, accent, onToggle)
-                        SkipButton(Icons.Rounded.SkipNext, "Next", accent, direction = 1f, onClick = onNext)
-                        FavoriteStar(favorite = favorite, accent = accent) {
-                            haptics.performHapticFeedback(if (favorite) HapticFeedbackType.ToggleOff else HapticFeedbackType.Confirm)
-                            onFavorite()
-                        }
-                    }
 
-                    Spacer(Modifier.height(6.dp))
-                    UtilityBar(
-                        repeatOne = repeatOne,
-                        sleepActive = sleepAtMs != null || sleepAfterSong,
-                        sleepLabel = when {
-                            sleepAfterSong -> "End"
-                            sleepLeftMin != null -> "${sleepLeftMin}m"
-                            else -> null
-                        },
-                        upNextCount = upNext.size,
-                        accent = accent,
-                        onRepeat = {
-                            haptics.performHapticFeedback(if (repeatOne) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
-                            onRepeat()
-                        },
-                        onSleep = { sheet = PlayerSheet.Sleep },
-                        onUpNext = { sheet = PlayerSheet.UpNext },
-                    )
-                    Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(16.dp))
+                        LiquidSeekBar(isPlaying, positionProvider, durationMs, accent, onSeek, Modifier)
+                        TimeRow(positionProvider, durationMs)
+
+                        Row(
+                            Modifier.fillMaxWidth().height(96.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val shuffleTint by animateColorAsState(if (shuffle) accent else Obsidian.TextTertiary, tween(250), label = "shuffleTint")
+                            Box(
+                                Modifier.size(48.dp).bouncyClick(0.8f) {
+                                    haptics.performHapticFeedback(if (shuffle) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                                    onShuffle()
+                                },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Shuffle,
+                                    contentDescription = if (shuffle) "Shuffle on" else "Shuffle off",
+                                    tint = shuffleTint,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                            SkipButton(Icons.Rounded.SkipPrevious, "Previous", accent, direction = -1f, onClick = onPrevious)
+                            PlayLens(isPlaying, accent, onToggle)
+                            SkipButton(Icons.Rounded.SkipNext, "Next", accent, direction = 1f, onClick = onNext)
+                            FavoriteStar(favorite = favorite, accent = accent) {
+                                haptics.performHapticFeedback(if (favorite) HapticFeedbackType.ToggleOff else HapticFeedbackType.Confirm)
+                                onFavorite()
+                            }
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+                        UtilityBar(
+                            repeatOne = repeatOne,
+                            sleepActive = sleepAtMs != null || sleepAfterSong,
+                            sleepLabel = when {
+                                sleepAfterSong -> "End"
+                                sleepLeftMin != null -> "${sleepLeftMin}m"
+                                else -> null
+                            },
+                            upNextCount = upNext.size,
+                            accent = accent,
+                            onRepeat = {
+                                haptics.performHapticFeedback(if (repeatOne) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                                onRepeat()
+                            },
+                            onSleep = { sheet = PlayerSheet.Sleep },
+                            onUpNext = { sheet = PlayerSheet.UpNext },
+                        )
+                    }
                 }
             }
         }
@@ -409,13 +430,18 @@ private fun PlayerBackground(track: Track, accent: Color, modifier: Modifier = M
     SolidBackground(accent, 0.5f, 0.33f, modifier)
 }
 
-/** Big square cover. Drag sideways to skip: it tilts with the finger and flies off. */
+/**
+ * The cover carousel: the previous and next covers wait on either side. Drag and all three
+ * slide together; let go past a quarter of a card and the queue moves on. The next cover is
+ * already sitting where it needs to be, so the swap is seamless. At the ends of the queue the
+ * carousel resists and bounces back.
+ */
 @Composable
-private fun SwipeArtwork(
+private fun CoverCarousel(
     playing: Boolean,
     track: Track,
-    artScale: () -> Float,
-    accent: Color,
+    previous: Track?,
+    next: Track?,
     artModifier: Modifier,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -424,14 +450,18 @@ private fun SwipeArtwork(
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    val dragX = remember { Animatable(0f) }
-    BoxWithConstraints(modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-        val side = minOf(maxWidth, (maxHeight - 28.dp).coerceAtLeast(0.dp))
-        val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
-        val shape = RoundedCornerShape(48.dp)
+    val drag = remember { Animatable(0f) }
+    val currentId by rememberUpdatedState(track.id)
+    val hasPrev by rememberUpdatedState(previous != null)
+    val hasNext by rememberUpdatedState(next != null)
+    val skin = LocalSkin.current
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val side = minOf(maxWidth - 64.dp, maxHeight - 16.dp).coerceAtLeast(0.dp)
+        val pitch = with(LocalDensity.current) { (side + 18.dp).toPx() }
+        val shape = RoundedCornerShape(44.dp)
         Box(
             Modifier
-                .size(side)
+                .fillMaxSize()
                 // Double-tap the left or right half to jump 10 seconds.
                 .pointerInput(Unit) {
                     detectTapGestures(
@@ -444,45 +474,49 @@ private fun SwipeArtwork(
                 .draggable(
                     orientation = Orientation.Horizontal,
                     state = rememberDraggableState { d ->
-                        // A tick the moment the swipe becomes enough to skip, and again if you back out.
-                        val gate = widthPx * 0.28f
-                        val next = dragX.value + d
-                        if ((abs(dragX.value) > gate) != (abs(next) > gate)) {
-                            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                        }
-                        scope.launch { dragX.snapTo(next) }
+                        val blocked = (d > 0f && !hasPrev && drag.value >= 0f) || (d < 0f && !hasNext && drag.value <= 0f)
+                        val step = if (blocked) d * 0.25f else d
+                        scope.launch { drag.snapTo((drag.value + step).coerceIn(-pitch, pitch)) }
                     },
-                    onDragStopped = { v ->
-                        val x = dragX.value
-                        if (abs(x) > widthPx * 0.28f || abs(v) > 2600f) {
+                    onDragStopped = { velocity ->
+                        val v = drag.value
+                        val far = abs(v) > pitch * 0.25f
+                        val forward = if (far) v < 0f else velocity < -1400f
+                        val backward = if (far) v > 0f else velocity > 1400f
+                        if ((forward && hasNext) || (backward && hasPrev)) {
                             haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
-                            val dir = if ((if (abs(x) > widthPx * 0.28f) x else v) < 0) -1f else 1f
-                            dragX.animateTo(dir * widthPx * 1.1f, tween(170))
-                            if (dir < 0) onNext() else onPrevious()
-                            dragX.snapTo(-dir * widthPx * 0.9f)
-                            dragX.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 300f))
+                            val startId = currentId
+                            drag.animateTo(if (forward) -pitch else pitch, spring(dampingRatio = 0.8f, stiffness = 450f))
+                            if (forward) onNext() else onPrevious()
+                            // The cover that slid in is the new song's, so once it is current, reset the track.
+                            withTimeoutOrNull(800L) { snapshotFlow { currentId }.first { it != startId } }
+                            drag.snapTo(0f)
                         } else {
-                            dragX.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = 400f))
+                            drag.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 380f))
                         }
                     },
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            // A bright plate sits behind the cover and wobbles to a new angle with every song.
+            // A bright plate behind the cover wobbles to a new angle with every song.
             val plate = remember { Animatable(0f) }
             LaunchedEffect(track.id) {
                 plate.animateTo(if (track.id % 2L == 0L) -7f else 7f, spring(dampingRatio = 0.3f, stiffness = 110f))
             }
-            val plateColor = LocalSkin.current.accent
             Box(
                 Modifier
                     .size(side)
-                    .graphicsLayer { rotationZ = plate.value; scaleX = 0.93f; scaleY = 0.93f }
+                    .graphicsLayer {
+                        rotationZ = plate.value
+                        scaleX = 0.93f
+                        scaleY = 0.93f
+                        alpha = 1f - (abs(drag.value) / pitch).coerceIn(0f, 1f)
+                    }
                     .clip(shape)
-                    .background(plateColor)
+                    .background(skin.accent)
             )
             if (playing) {
-                // A slow ripple leaves the cover with the beat of being played.
+                // A slow ripple leaves the cover while it is being played.
                 val pulse = rememberInfiniteTransition(label = "pulse").animateFloat(
                     0f, 1f, infiniteRepeatable(tween(2800, easing = LinearOutSlowInEasing)), label = "pulseP",
                 )
@@ -490,33 +524,61 @@ private fun SwipeArtwork(
                     val p = pulse.value
                     val grow = p * 30.dp.toPx()
                     drawRoundRect(
-                        accent.copy(alpha = 0.55f * (1f - p)),
+                        skin.accent.copy(alpha = 0.55f * (1f - p)),
                         topLeft = Offset(-grow, -grow),
                         size = Size(size.width + grow * 2f, size.height + grow * 2f),
-                        cornerRadius = CornerRadius(48.dp.toPx() + grow),
+                        cornerRadius = CornerRadius(44.dp.toPx() + grow),
                         style = Stroke(2.dp.toPx()),
                     )
                 }
             }
-            Artwork(
-                track,
-                shape,
-                artModifier
-                    .size(side)
-                    .graphicsLayer {
-                        val s = artScale() * (1f - (abs(dragX.value) / widthPx).coerceIn(0f, 1f) * 0.12f)
-                        scaleX = s; scaleY = s
-                        translationX = dragX.value
-                        rotationZ = dragX.value / widthPx * 9f
-                        shadowElevation = 34.dp.toPx()
-                        this.shape = shape
-                        clip = true
-                        ambientShadowColor = accent
-                        spotShadowColor = accent
-                    },
-                large = true,
-            )
+            if (previous != null) CarouselCard(previous, -1, side, pitch, drag, shape, large = false, modifier = Modifier)
+            if (next != null) CarouselCard(next, 1, side, pitch, drag, shape, large = false, modifier = Modifier)
+            CarouselCard(track, 0, side, pitch, drag, shape, large = true, modifier = artModifier)
         }
+    }
+}
+
+@Composable
+private fun CarouselCard(
+    track: Track,
+    slot: Int,
+    side: androidx.compose.ui.unit.Dp,
+    pitch: Float,
+    drag: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    shape: androidx.compose.ui.graphics.Shape,
+    large: Boolean,
+    modifier: Modifier,
+) {
+    Box(
+        modifier
+            .size(side)
+            .graphicsLayer {
+                val off = slot * pitch + drag.value
+                val d = (abs(off) / pitch).coerceAtMost(1f)
+                translationX = off
+                scaleX = 1f - 0.16f * d
+                scaleY = 1f - 0.16f * d
+                alpha = 1f - 0.5f * d
+                rotationZ = off / pitch * 6f
+            }
+    ) {
+        Artwork(track, shape, Modifier.fillMaxSize(), large = large)
+    }
+}
+
+/** Elapsed and total time under the seek bar; it only recomposes when the second changes. */
+@Composable
+private fun TimeRow(positionProvider: () -> Long, durationMs: Long) {
+    val sec by produceState(0L) {
+        while (true) {
+            value = positionProvider() / 1000L
+            delay(250L)
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(formatTime(sec * 1000L), style = ObsidianType.Duration, color = Obsidian.TextSecondary)
+        Text(formatTime(durationMs), style = ObsidianType.Duration, color = Obsidian.TextSecondary)
     }
 }
 

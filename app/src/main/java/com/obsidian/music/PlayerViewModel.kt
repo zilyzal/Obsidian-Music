@@ -55,6 +55,9 @@ data class PlayerUiState(
     val repeatOne: Boolean = false,
     /** The next songs in play order (shuffle-aware), for the Up Next sheet. */
     val upNext: List<QueueEntry> = emptyList(),
+    /** The songs a swipe left or right would land on, in play order. */
+    val previous: Track? = null,
+    val next: Track? = null,
     /** Wall-clock time the sleep timer pauses playback, or null. */
     val sleepAtMs: Long? = null,
     /** Pause when the current song ends. */
@@ -447,8 +450,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 durationMs = p.duration.takeIf { it > 0 } ?: s.current?.durationMs ?: 0L,
                 repeatOne = p.repeatMode == Player.REPEAT_MODE_ONE,
                 upNext = upNextOf(p),
+                previous = neighbour(p, p.previousMediaItemIndex),
+                next = neighbour(p, p.nextMediaItemIndex),
             )
         }
+    }
+
+    private fun neighbour(p: Player, index: Int): Track? {
+        if (index == C.INDEX_UNSET || index < 0 || index >= p.mediaItemCount) return null
+        return libraryById[p.getMediaItemAt(index).mediaId.toLongOrNull() ?: return null]
     }
 
     private val window = Timeline.Window()
