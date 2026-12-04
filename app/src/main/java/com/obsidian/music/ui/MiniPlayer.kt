@@ -130,7 +130,7 @@ fun MiniPlayer(
             AnimatedContent(
                 targetState = track,
                 contentKey = { it.id },
-                transitionSpec = { fadeIn(tween(240, delayMillis = 60)) togetherWith fadeOut(tween(120)) },
+                transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) },
                 modifier = Modifier.weight(1f).padding(end = 4.dp),
                 label = "miniText",
             ) { t ->

@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,12 +24,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import kotlin.math.hypot
 
-/**
- * The colour system: flat, solid colour blocks, all derived from the current song's cover.
- * [bg] is the page, [container] and [containerHigh] are raised surfaces, [accent] is the bright
- * block (play button, playing song) and [onAccent] is the ink that sits on it.
- */
-class Skin(
+/** Plain colour values of one palette. */
+class SkinColors(
     val bg: Color,
     val container: Color,
     val containerHigh: Color,
@@ -38,12 +36,12 @@ class Skin(
 private fun hsv(h: Float, s: Float, v: Float) =
     Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
 
-fun skinFor(source: Color): Skin {
+fun skinFor(source: Color): SkinColors {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(source.toArgb(), hsv)
     val h = hsv[0]
     val s = hsv[1].coerceIn(0.5f, 1f)
-    return Skin(
+    return SkinColors(
         bg = hsv(h, s * 0.85f, 0.17f),
         container = hsv(h, s * 0.72f, 0.27f),
         containerHigh = hsv(h, s * 0.66f, 0.36f),
@@ -52,15 +50,36 @@ fun skinFor(source: Color): Skin {
     )
 }
 
-val LocalSkin = compositionLocalOf { skinFor(Obsidian.Accent) }
-
 /**
- * Provides the [Skin] for [accent]. It switches once per song; each surface glides to its new
- * colour on its own, so a song change does not recompose the whole screen every frame.
+ * The colour system: flat, solid colour blocks derived from the current song's cover. [bg] is the
+ * page, [container] and [containerHigh] raised surfaces, [accent] the bright block (play button,
+ * playing song) and [onAccent] the ink on it.
+ *
+ * The object itself never changes; its colours are snapshot state. A composable that reads one
+ * in composition updates when the song changes, and one that reads it while drawing only redraws,
+ * so a song change does not recompose the screen.
  */
+@Stable
+class Skin(initial: SkinColors) {
+    private var colors by mutableStateOf(initial)
+    val bg: Color get() = colors.bg
+    val container: Color get() = colors.container
+    val containerHigh: Color get() = colors.containerHigh
+    val accent: Color get() = colors.accent
+    val onAccent: Color get() = colors.onAccent
+
+    internal fun update(next: SkinColors) {
+        colors = next
+    }
+}
+
+val LocalSkin = staticCompositionLocalOf { Skin(skinFor(Obsidian.Accent)) }
+
+/** Provides the [Skin] for [accent]. */
 @Composable
 fun ProvideSkin(accent: Color, content: @Composable () -> Unit) {
-    val skin = remember(accent) { skinFor(accent) }
+    val skin = remember { Skin(skinFor(accent)) }
+    SideEffect { skin.update(skinFor(accent)) }
     CompositionLocalProvider(LocalSkin provides skin, content = content)
 }
 

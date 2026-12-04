@@ -767,8 +767,8 @@ private fun SongTile(
     val skin = LocalSkin.current
     val haptics = LocalHapticFeedback.current
     var pressed by remember { mutableStateOf(false) }
-    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = 500f), label = "press")
-    val cur by animateFloatAsState(if (isCurrent) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 220f), label = "cur")
+    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 900f), label = "press")
+    val cur by animateFloatAsState(if (isCurrent) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 480f), label = "cur")
     var entered by remember { mutableStateOf(index >= 8) }
     LaunchedEffect(Unit) {
         if (!entered) {
@@ -802,7 +802,10 @@ private fun SongTile(
                         tryAwaitRelease()
                         pressed = false
                     },
-                    onTap = { onClick() },
+                    onTap = {
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        onClick()
+                    },
                     onLongPress = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         onLongClick()
@@ -818,7 +821,7 @@ private fun SongTile(
                 }
                 if (cur > 0.01f) {
                     val w = size.height + (full - size.height) * cur
-                    drawRoundRect(skin.accent, Offset(inset, 0f), Size(w, size.height), radius)
+                    drawRoundRect(skin.accent, Offset(inset, 0f), Size(w, size.height), radius)  // read while drawing: no recomposition on song change
                 }
             }
             .padding(start = 20.dp, end = 28.dp, top = 8.dp, bottom = 8.dp),

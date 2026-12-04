@@ -100,6 +100,19 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** Ids of the songs currently queued in the player, in list order. */
     private var queueIds: List<Long> = emptyList()
 
+    /** The exact on-screen list the queue was cut from, so a tap in the same list just seeks. */
+    private var queueSource: List<Track>? = null
+
+    /**
+     * Handing the player thousands of songs at once is slow (every item crosses a process
+     * boundary and every player event walks the queue), so only a window around the song goes in.
+     */
+    private fun windowAround(tracks: List<Track>, index: Int): Pair<List<Track>, Int> {
+        val from = (index - WINDOW_BEHIND).coerceAtLeast(0)
+        val to = (from + WINDOW_SIZE).coerceAtMost(tracks.size)
+        return tracks.subList(from, to) to (index - from)
+    }
+
     /** Library by id, so every player event finds the current song without scanning the list. */
     private var libraryById: Map<Long, Track> = emptyMap()
 
@@ -182,14 +195,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         // The service is already playing something (app reopened while music runs): leave it alone.
         if (c.mediaItemCount > 0) return
         val saved = sessionStore.load() ?: return
-        val tracks = saved.ids.mapNotNull { libraryById[it] }
-        if (tracks.isEmpty()) return
+        val all = saved.ids.mapNotNull { libraryById[it] }
+        if (all.isEmpty()) return
         val wantedId = saved.ids.getOrNull(saved.index)
-        val index = tracks.indexOfFirst { it.id == wantedId }
+        val (tracks, index) = windowAround(all, all.indexOfFirst { it.id == wantedId }.coerceAtLeast(0))
         c.shuffleModeEnabled = saved.shuffle
         c.repeatMode = if (saved.repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
         c.setMediaItems(tracks.map(::toMediaItem), index.coerceAtLeast(0), if (index >= 0) saved.positionMs else 0L)
         queueIds = tracks.map { it.id }
+        queueSource = null
         c.prepare()
         _state.update { it.copy(playingFrom = saved.from) }
     }
@@ -259,13 +273,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val tracks = _state.value.tracks
         val index = tracks.indexOfFirst { it.id == track.id }
         if (index < 0) return
-        val ids = tracks.map { it.id }
-        // Reuse the running queue only if it is exactly the list on screen.
-        if (queueIds != ids || c.mediaItemCount != ids.size) {
-            c.setMediaItems(tracks.map(::toMediaItem), index, 0L)
-            queueIds = ids
+        // Reuse the running queue if it was cut from exactly the list on screen and holds this song.
+        val local = if (queueSource === tracks && c.mediaItemCount == queueIds.size) queueIds.indexOf(track.id) else -1
+        if (local >= 0) {
+            c.seekTo(local, 0L)
         } else {
-            c.seekTo(index, 0L)
+            val (slice, start) = windowAround(tracks, index)
+            c.setMediaItems(slice.map(::toMediaItem), start, 0L)
+            queueIds = slice.map { it.id }
+            queueSource = tracks
         }
         _state.update { it.copy(playingFrom = sourceLabel(it)) }
         c.prepare()
@@ -277,8 +293,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller ?: return
         val index = tracks.indexOfFirst { it.id == start.id }
         if (index < 0) return
-        c.setMediaItems(tracks.map(::toMediaItem), index, 0L)
-        queueIds = tracks.map { it.id }
+        val (slice, start) = windowAround(tracks, index)
+        c.setMediaItems(slice.map(::toMediaItem), start, 0L)
+        queueIds = slice.map { it.id }
+        queueSource = null
         _state.update { it.copy(playingFrom = from) }
         c.prepare()
         c.play()
@@ -364,10 +382,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller ?: return
         val tracks = _state.value.tracks
         if (tracks.isEmpty()) return
-        val start = tracks.indices.random()
         c.shuffleModeEnabled = true
-        c.setMediaItems(tracks.map(::toMediaItem), start, 0L)
-        queueIds = tracks.map { it.id }
+        // A random sample is as good as the whole library for shuffling, and far cheaper to queue.
+        val mix = if (tracks.size > WINDOW_SIZE) tracks.shuffled().take(WINDOW_SIZE) else tracks
+        c.setMediaItems(mix.map(::toMediaItem), mix.indices.random(), 0L)
+        queueIds = mix.map { it.id }
+        queueSource = null
         _state.update { it.copy(playingFrom = sourceLabel(it)) }
         c.prepare()
         c.play()
@@ -470,5 +490,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controller = null
         super.onCleared()
+    }
+
+    private companion object {
+        const val WINDOW_SIZE = 400
+        const val WINDOW_BEHIND = 60
     }
 }
