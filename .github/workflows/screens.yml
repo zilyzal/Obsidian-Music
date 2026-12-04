@@ -3,6 +3,8 @@ on:
   push:
     branches: [screens]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   shots:
     runs-on: ubuntu-latest
@@ -24,3 +26,13 @@ jobs:
         with:
           name: screens
           path: app/src/test/snapshots/images/*.png
+      - name: Commit screenshots
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p /tmp/shots && cp app/src/test/snapshots/images/*.png /tmp/shots/ 2>/dev/null || true
+          git config user.name ci && git config user.email ci@example.com
+          git fetch origin shots 2>/dev/null && git checkout -B shots origin/shots || git checkout --orphan shots
+          git rm -rf . >/dev/null 2>&1 || true
+          cp /tmp/shots/*.png . 2>/dev/null || true
+          git add *.png && git commit -m "screens for ${GITHUB_SHA}" && git push origin shots || true
