@@ -101,8 +101,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.obsidian.music.QueueEntry
 import com.obsidian.music.data.Track
 import kotlinx.coroutines.delay
@@ -120,6 +118,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -279,7 +278,7 @@ fun NowPlaying(
                         label = "playerTitle",
                     ) { t ->
                         Column(Modifier.fillMaxWidth()) {
-                            Text(t.title, style = ObsidianType.PlayerTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.title, style = ObsidianType.PlayerTitle.copy(fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.8).sp), color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 t.artist,
                                 style = ObsidianType.PlayerArtist,
@@ -406,38 +405,8 @@ fun NowPlaying(
  */
 @Composable
 private fun PlayerBackground(track: Track, accent: Color, modifier: Modifier = Modifier) {
-    val context = LocalContext.current.applicationContext
-    val ambient by produceState<android.graphics.Bitmap?>(null, track.id) {
-        value = ArtworkLoader.ambient(context, track) ?: value
-    }
-    val vivid = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.35f) }) }
-    Box(modifier.fillMaxSize().background(Obsidian.Base)) {
-        TonalBackground(accent)
-        Crossfade(targetState = ambient, animationSpec = tween(600), label = "ambientCover") { bmp ->
-            if (bmp != null) {
-                val image = remember(bmp) { bmp.asImageBitmap() }
-                Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = 0.40f }) {
-                    drawImage(
-                        image,
-                        dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                        colorFilter = vivid,
-                        filterQuality = FilterQuality.High,
-                    )
-                }
-            }
-        }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Obsidian.Base.copy(alpha = 0.25f),
-                        0.45f to Obsidian.Base.copy(alpha = 0.10f),
-                        1f to Obsidian.Base.copy(alpha = 0.72f),
-                    )
-                )
-        )
-    }
+    // Flat colour; a new song's colour spreads out from behind the cover.
+    SolidBackground(accent, 0.5f, 0.33f, modifier)
 }
 
 /** Big square cover. Drag sideways to skip: it tilts with the finger and flies off. */
@@ -549,12 +518,11 @@ private fun PlayLens(isPlaying: Boolean, accent: Color, onToggle: () -> Unit) {
     Box(
         Modifier
             .size(width = width, height = 80.dp)
-            .shadow(26.dp, lens, ambientColor = accent, spotColor = accent)
             .liquidClickable(press, onClick = onToggle)
             .liquidGlass(lens, GlassStyle.Lens, tint = accent, tintAlpha = 0.30f, rim = 1.5f, press = { press.value }),
         contentAlignment = Alignment.Center,
     ) {
-        PlayPauseIcon(isPlaying, size = 38, tint = Color.White)
+        PlayPauseIcon(isPlaying, size = 38, tint = LocalSkin.current.onAccent)
     }
 }
 
@@ -575,7 +543,7 @@ private fun SkipButton(icon: ImageVector, description: String, accent: Color, di
                 }
             }
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.30f), iris(accent).copy(alpha = 0.18f)))),
+            .background(LocalSkin.current.container),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -734,6 +702,7 @@ private fun LiquidSeekBar(
     val barH by animateDpAsState(if (dragging) 9.dp else 6.dp, spring(dampingRatio = 0.6f, stiffness = 500f), label = "barH")
     val dur = durationMs.coerceAtLeast(1L)
     val seekLayer = rememberLayerBackdrop()
+    val skin = LocalSkin.current
     val haptics = LocalHapticFeedback.current
     val waveAmp = remember { Animatable(0f) }
     val wavePhase = remember { Animatable(0f) }
@@ -808,7 +777,7 @@ private fun LiquidSeekBar(
                 path.lineTo(x, cy)
                 drawPath(
                     path,
-                    Brush.horizontalGradient(listOf(accent, Color(0xFFF3EEFF)), startX = 0f, endX = size.width.coerceAtLeast(1f)),
+                    androidx.compose.ui.graphics.SolidColor(skin.accent),
                     style = Stroke(h, cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             }

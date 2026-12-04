@@ -364,7 +364,7 @@ fun HomeTabBar(tab: HomeTab, accent: Color, onSelect: (HomeTab) -> Unit, modifie
         Row(Modifier.fillMaxSize()) {
             tabs.forEach { t ->
                 val on = kotlin.math.abs(position - t.ordinal) < 0.5f
-                val fg by animateColorAsState(if (on) Color.White else Obsidian.TextSecondary, tween(200), label = "tabFg")
+                val fg by animateColorAsState(if (on) LocalSkin.current.onAccent else Obsidian.TextSecondary, tween(200), label = "tabFg")
                 Box(
                     Modifier.weight(1f).fillMaxHeight().bouncyClick(0.94f) { onSelect(t) },
                     contentAlignment = Alignment.Center,
@@ -386,9 +386,9 @@ private fun ActionPill(label: String, icon: ImageVector, filled: Boolean, accent
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = if (filled) LocalSkin.current.onAccent else Obsidian.TextPrimary, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
-        Text(label, style = ObsidianType.Button, color = Color.White)
+        Text(label, style = ObsidianType.Button, color = if (filled) LocalSkin.current.onAccent else Obsidian.TextPrimary)
     }
 }
 
@@ -809,8 +809,9 @@ private fun SongTile(
                 scaleY = scale.value * (1f - wob * 0.7f)
                 alpha = rise.value
                 translationY = (1f - rise.value) * 36.dp.toPx()
+                rotationZ = (1f - rise.value) * (if (index % 2 == 0) -5f else 5f)
             }
-            .tileGlass(shape, tone, bg.alpha * 0.8f)
+            .tileGlass(shape, tone, if (isCurrent) 0.5f else 0.1f)
             .drawBehind {
                 if (sweep.value < 1f) {
                     val x = (sweep.value * 1.6f - 0.3f) * size.width
@@ -843,8 +844,8 @@ private fun SongTile(
         Artwork(track, RoundedCornerShape(19.dp), Modifier.size(56.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(track.title, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, style = ObsidianType.RowSub, color = if (isCurrent) Obsidian.TextPrimary.copy(alpha = 0.8f) else Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.title, style = ObsidianType.RowTitle, color = if (isCurrent) LocalSkin.current.onAccent else Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, style = ObsidianType.RowSub, color = if (isCurrent) LocalSkin.current.onAccent.copy(alpha = 0.75f) else Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(12.dp))
         AnimatedContent(
@@ -855,7 +856,7 @@ private fun SongTile(
             },
             label = "rowTrailing",
         ) { cur ->
-            if (cur) Equalizer(playing = isPlaying, color = Color.White)
+            if (cur) Equalizer(playing = isPlaying, color = LocalSkin.current.onAccent)
             else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
         }
     }

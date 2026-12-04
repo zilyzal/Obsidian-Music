@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -30,19 +31,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
 import kotlinx.coroutines.launch
 
 /** The layer every floating glass element on the current screen refracts. */
-val LocalGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+val LocalGlassBackdrop = staticCompositionLocalOf<Any?> { null }
 
 /** Phone tilt in -1..1 on both axes. When set, the catch-light on glass slides as the phone moves. */
 /** Background-only layer, so tiles inside the scrolling page can refract the colour behind the list. */
-val LocalBgBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+val LocalBgBackdrop = staticCompositionLocalOf<Any?> { null }
 
 /** Scroll liquid: signed stretch (about -0.09..0.09) that rows wobble with while the list moves. */
 val LocalScrollLiquid = staticCompositionLocalOf<androidx.compose.runtime.State<Float>?> { null }
@@ -79,7 +75,9 @@ enum class GlassStyle(
  * Specular rim: a bright top-left catch-light that fades around the edge, with a faint lower
  * glint. [tilt] slides the light across the glass as the phone moves, like a real lens.
  */
-internal fun Modifier.specularRim(shape: Shape, strength: Float, accent: Color, tilt: (() -> Offset)?): Modifier =
+internal fun Modifier.specularRim(shape: Shape, strength: Float, accent: Color, tilt: (() -> Offset)?): Modifier = this
+
+private fun Modifier.specularRimOld(shape: Shape, strength: Float, accent: Color, tilt: (() -> Offset)?): Modifier =
     drawWithContent {
         drawContent()
         val t = tilt?.invoke() ?: Offset.Zero
@@ -111,11 +109,9 @@ private val sheen = Brush.verticalGradient(
 )
 
 /**
- * Liquid glass: the content behind is sampled, bent at the rim like a thick lens, lightly
- * blurred, saturated and tinted, then lit with a specular rim.
- *
- * [press] (0..1) swells the glass while it is held, the way a drop of liquid bulges under a
- * finger; only the glass layer scales, so the refracted image stays put.
+ * The surface every floating control wears. Flat colour blocks from the [Skin]: the bright accent
+ * for lenses and strongly tinted controls, a raised container for everything else. [press] swells
+ * it like a jelly while it is held.
  */
 fun Modifier.liquidGlass(
     shape: Shape,
@@ -124,37 +120,24 @@ fun Modifier.liquidGlass(
     tintAlpha: Float = 0f,
     rim: Float = 1f,
     press: () -> Float = { 0f },
-    backdrop: Backdrop? = null,
+    backdrop: Any? = null,
 ): Modifier = composed {
-    val source = backdrop ?: LocalGlassBackdrop.current ?: return@composed this
-    val tilt = LocalGlassTilt.current
-    val accent = if (tint == Color.Transparent) Color.White else tint
+    val skin = LocalSkin.current
+    val fill = when {
+        style == GlassStyle.Thumb -> Color.White
+        style == GlassStyle.Lens || (tint != Color.Transparent && tintAlpha >= 0.25f) -> skin.accent
+        style == GlassStyle.Panel || style == GlassStyle.Sheet -> skin.containerHigh
+        else -> skin.container
+    }
+    val shown by androidx.compose.animation.animateColorAsState(fill, androidx.compose.animation.core.tween(320), label = "surface")
     this
-        .drawBackdrop(
-            backdrop = source,
-            shape = { shape },
-            effects = {
-                vibrancy()
-                blur(style.blur.toPx())
-                lens(
-                    refractionHeight = style.refractionHeight.toPx(),
-                    refractionAmount = style.refractionAmount.toPx(),
-                    chromaticAberration = style.aberration,
-                )
-            },
-            layerBlock = {
-                val p = press()
-                // A drop bulges a little wider than it grows tall.
-                scaleX = 1f + 0.10f * p
-                scaleY = 1f + 0.045f * p
-            },
-            onDrawSurface = {
-                drawRect(Obsidian.Ink.copy(alpha = style.surface))
-                if (tintAlpha > 0f) drawRect(tint.copy(alpha = tintAlpha))
-                drawRect(sheen)
-            },
-        )
-        .specularRim(shape, rim, accent, tilt)
+        .graphicsLayer {
+            val p = press()
+            scaleX = 1f + 0.10f * p
+            scaleY = 1f + 0.045f * p
+        }
+        .clip(shape)
+        .background(shown)
 }
 
 /**
@@ -200,15 +183,7 @@ fun Modifier.liquidClickable(
 /** Frosted look for lists drawn inside a glass sheet (nested refraction isn't possible). */
 fun Modifier.frostRow(shape: Shape, selected: Boolean, accent: Color): Modifier = this
     .clip(shape)
-    .background(
-        if (selected) Brush.linearGradient(listOf(accent.copy(alpha = 0.62f), iris(accent).copy(alpha = 0.50f)))
-        else Brush.linearGradient(listOf(accent.copy(alpha = 0.16f), accent.copy(alpha = 0.08f)))
-    )
-    .border(
-        0.8.dp,
-        Brush.linearGradient(listOf(Color.White.copy(alpha = if (selected) 0.40f else 0.14f), Color.White.copy(alpha = 0.02f))),
-        shape,
-    )
+    .background(if (selected) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.07f))
 
 /**
  * Frosted glass for things that sit inside the scrolling content (where real refraction cannot

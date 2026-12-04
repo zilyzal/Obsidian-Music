@@ -30,8 +30,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.obsidian.music.data.LibraryView
 import com.obsidian.music.data.Track
 import androidx.compose.animation.core.Spring
@@ -156,11 +154,12 @@ fun ObsidianApp(vm: PlayerViewModel) {
     val bgLayer = rememberLayerBackdrop()
     var homeTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(HomeTab.Songs) }
 
+    ProvideSkin(accent) {
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             // Everything the floating glass refracts: background glows and the song list.
             Box(Modifier.fillMaxSize().layerBackdrop(homeLayer)) {
-                TonalBackground(accent, Modifier.layerBackdrop(bgLayer))
+                SolidBackground(accent, 0.14f, 0.93f)
 
                 when {
                     !hasAudio -> WelcomeScreen(accent = accent, blocked = blocked) {
@@ -444,6 +443,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                 }
             }
         }
+    }
     }
 }
 

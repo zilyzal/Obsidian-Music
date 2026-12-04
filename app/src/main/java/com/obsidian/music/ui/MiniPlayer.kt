@@ -105,7 +105,7 @@ fun MiniPlayer(
                 shape,
                 GlassStyle.Panel,
                 tint = accent,
-                tintAlpha = 0.10f,
+                tintAlpha = 0.5f,
                 press = { maxOf(press.value, (abs(swipe.value) / travel).coerceIn(0f, 1f) * 0.6f) },
             ),
     ) {
@@ -129,16 +129,16 @@ fun MiniPlayer(
                 label = "miniText",
             ) { t ->
                 Column {
-                    Text(t.title, style = ObsidianType.MiniTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(t.artist, style = ObsidianType.MiniSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.title, style = ObsidianType.MiniTitle, color = LocalSkin.current.onAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.artist, style = ObsidianType.MiniSub, color = LocalSkin.current.onAccent.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(Modifier.size(42.dp).bouncyClick(0.8f, onPrevious), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Obsidian.TextPrimary, modifier = Modifier.size(26.dp))
+                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = LocalSkin.current.onAccent, modifier = Modifier.size(26.dp))
             }
             PlayRing(isPlaying, accent, positionProvider, durationMs, onToggle)
             Box(Modifier.size(42.dp).bouncyClick(0.8f, onNext), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Obsidian.TextPrimary, modifier = Modifier.size(26.dp))
+                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = LocalSkin.current.onAccent, modifier = Modifier.size(26.dp))
             }
         }
     }
@@ -156,6 +156,7 @@ private fun PlayRing(
     durationMs: Long,
     onToggle: () -> Unit,
 ) {
+    val skin = LocalSkin.current
     Box(
         Modifier
             .size(46.dp)
@@ -164,17 +165,14 @@ private fun PlayRing(
                 val stroke = 2.5.dp.toPx()
                 val topLeft = Offset(stroke / 2f, stroke / 2f)
                 val arc = Size(size.width - stroke, size.height - stroke)
-                drawArc(Color.White.copy(alpha = 0.14f), 0f, 360f, false, topLeft, arc, style = Stroke(stroke))
+                drawArc(skin.onAccent.copy(alpha = 0.18f), 0f, 360f, false, topLeft, arc, style = Stroke(stroke))
                 val f = (positionProvider() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-                drawArc(accent, -90f, 360f * f, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
-                drawCircle(
-                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent, iris(accent))),
-                    radius = size.minDimension / 2f - stroke * 2.2f,
-                )
+                drawArc(skin.onAccent, -90f, 360f * f, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
+                drawCircle(skin.onAccent, radius = size.minDimension / 2f - stroke * 2.2f)
             },
         contentAlignment = Alignment.Center,
     ) {
-        PlayPauseIcon(isPlaying, size = 22, tint = Color.White)
+        PlayPauseIcon(isPlaying, size = 22, tint = skin.accent)
     }
 }
 
