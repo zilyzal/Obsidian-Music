@@ -118,7 +118,9 @@ fun MiniPlayer(
                 .padding(start = 11.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Artwork(track, RoundedCornerShape(17.dp), artModifier.size(48.dp))
+            val morphN by androidx.compose.animation.core.animateFloatAsState(if (isPlaying) 2.3f else 5f, spring(dampingRatio = 0.4f, stiffness = 200f), label = "miniN")
+            val morphA by androidx.compose.animation.core.animateFloatAsState(if (isPlaying) 0.07f else 0f, spring(dampingRatio = 0.4f, stiffness = 200f), label = "miniA")
+            Artwork(track, MorphShape(morphN, 9, morphA), artModifier.size(50.dp))
             Spacer(Modifier.width(12.dp))
             AnimatedContent(
                 targetState = track,

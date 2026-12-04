@@ -308,7 +308,7 @@ fun HomeList(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         row.forEachIndexed { col, a ->
-                            AlbumCard(a, index * 2 + col, accent, Modifier.weight(1f)) { openAlbum = a.key }
+                            AlbumCard(a, index * 2 + col, accent, Modifier.weight(1f).padding(top = if (col == 1) 30.dp else 0.dp)) { openAlbum = a.key }
                         }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
@@ -400,10 +400,18 @@ private fun AlbumCard(album: AlbumItem, index: Int, accent: Color, modifier: Mod
             }
             .bouncyClick(0.95f, onClick),
     ) {
+        val own = rememberAccent(album.cover)
+        val coverShape = remember(index) {
+            when (index % 3) {
+                0 -> MorphShape(2f, 10, 0.055f)
+                1 -> MorphShape(4f)
+                else -> MorphShape(2.7f)
+            }
+        }
         Artwork(
             album.cover,
-            RoundedCornerShape(34.dp),
-            Modifier.fillMaxWidth().aspectRatio(1f).shadow(16.dp, RoundedCornerShape(34.dp), ambientColor = accent, spotColor = accent),
+            coverShape,
+            Modifier.fillMaxWidth().aspectRatio(1f).shadow(18.dp, coverShape, ambientColor = own, spotColor = own),
             large = true,
         )
         Text(album.name, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
@@ -761,7 +769,23 @@ private fun SongTile(
     }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    val bg by animateColorAsState(if (isCurrent) accent.copy(alpha = 0.42f) else accent.copy(alpha = 0.13f), tween(320), label = "tileBg")
+    // Every song carries its own cover colour, so the list is a spectrum, not one tint.
+    val own = rememberAccent(track)
+    val tone by animateColorAsState(own, tween(500), label = "tileTone")
+    val bg by animateColorAsState(if (isCurrent) tone.copy(alpha = 0.46f) else tone.copy(alpha = 0.15f), tween(320), label = "tileBg")
+    // The playing song's cover blooms from a squircle into a scalloped cookie and turns slowly.
+    val morphN by animateFloatAsState(if (isCurrent) 2f else 5f, spring(dampingRatio = 0.4f, stiffness = 200f), label = "morphN")
+    val morphA by animateFloatAsState(if (isCurrent) 0.08f else 0f, spring(dampingRatio = 0.4f, stiffness = 200f), label = "morphA")
+    val spin = remember { Animatable(0f) }
+    LaunchedEffect(isPlaying) {
+        if (isPlaying) {
+            while (true) {
+                val from = spin.value % 360f
+                spin.snapTo(from)
+                spin.animateTo(from + 360f, tween(((360f - from) / 360f * 9000f).toInt().coerceAtLeast(1), easing = androidx.compose.animation.core.LinearEasing))
+            }
+        }
+    }
     // A bright band sweeps across the tile the moment it becomes the playing song.
     val sweep = remember { Animatable(1f) }
     LaunchedEffect(isCurrent) {
@@ -816,7 +840,9 @@ private fun SongTile(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(track, RoundedCornerShape(18.dp), Modifier.size(54.dp))
+        Box(Modifier.size(56.dp).graphicsLayer { rotationZ = spin.value }) {
+            Artwork(track, MorphShape(morphN, 9, morphA), Modifier.size(56.dp))
+        }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(track.title, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)

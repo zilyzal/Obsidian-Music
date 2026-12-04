@@ -28,6 +28,19 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # The signing key lives in the KEYSTORE_B64 repository secret, never in the repo.
+      - name: Restore signing key
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/obsidian-release.jks
+            echo "Signing with the fixed release key."
+          else
+            echo "No KEYSTORE_B64 secret: falling back to the debug key."
+          fi
+
       - name: Build release APK
         shell: bash
         run: |

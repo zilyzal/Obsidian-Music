@@ -18,8 +18,21 @@ android {
         applicationId = "com.obsidian.music"
         minSdk = 36
         targetSdk = 36
-        versionCode = 15
-        versionName = "2.8.0"
+        versionCode = 16
+        versionName = "3.0.0"
+    }
+
+    // A fixed key (written from a repository secret by CI) so every release installs over the last.
+    val releaseKey = file("obsidian-release.jks")
+    signingConfigs {
+        if (releaseKey.exists()) {
+            create("release") {
+                storeFile = releaseKey
+                storePassword = "obsidian-music"
+                keyAlias = "obsidian"
+                keyPassword = "obsidian-music"
+            }
+        }
     }
 
     buildTypes {
@@ -30,7 +43,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKey.exists()) "release" else "debug")
         }
     }
 
