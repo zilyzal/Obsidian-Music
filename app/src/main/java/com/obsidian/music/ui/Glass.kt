@@ -248,8 +248,8 @@ fun TonalBackground(accent: Color, modifier: Modifier = Modifier, drifting: Bool
     ) else null
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(accent.toArgb(), hsv)
-    val topTone = Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.9f).coerceIn(0.5f, 0.85f), 0.44f)))
-    val midTone = Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.85f).coerceIn(0.45f, 0.8f), 0.18f)))
+    val topTone = Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 1.1f).coerceIn(0.65f, 1f), 0.70f)))
+    val midTone = Color(android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 1.05f).coerceIn(0.6f, 1f), 0.34f)))
     val top by animateColorAsState(topTone, tween(900), label = "toneTop")
     val mid by animateColorAsState(midTone, tween(900), label = "toneMid")
     val glowA by animateColorAsState(accent, tween(900), label = "toneA")
@@ -258,11 +258,11 @@ fun TonalBackground(accent: Color, modifier: Modifier = Modifier, drifting: Bool
         modifier
             .fillMaxSize()
             .drawBehind {
-                drawRect(Brush.verticalGradient(0f to top, 0.45f to mid, 1f to Color(0xFF050507)))
+                drawRect(Brush.verticalGradient(0f to top, 0.5f to mid, 1f to Color(0xFF0A0614)))
                 val big = size.maxDimension
-                drawRect(Brush.radialGradient(listOf(glowA.copy(alpha = 0.40f), Color.Transparent), Offset(size.width * (0.05f + 0.35f * (drift?.value ?: 0f)), size.height * (0.10f + 0.08f * (drift?.value ?: 0f))), big * 0.65f))
-                drawRect(Brush.radialGradient(listOf(glowB.copy(alpha = 0.34f), Color.Transparent), Offset(size.width * (1.0f - 0.4f * (drift?.value ?: 0f)), size.height * (0.55f - 0.2f * (drift?.value ?: 0f))), big * 0.6f))
-                drawRect(Brush.radialGradient(listOf(glowA.copy(alpha = 0.22f), Color.Transparent), Offset(size.width * 0.2f, size.height * 1.0f), big * 0.55f))
+                drawRect(Brush.radialGradient(listOf(glowA.copy(alpha = 0.62f), Color.Transparent), Offset(size.width * (0.05f + 0.35f * (drift?.value ?: 0f)), size.height * (0.10f + 0.08f * (drift?.value ?: 0f))), big * 0.65f))
+                drawRect(Brush.radialGradient(listOf(glowB.copy(alpha = 0.58f), Color.Transparent), Offset(size.width * (1.0f - 0.4f * (drift?.value ?: 0f)), size.height * (0.55f - 0.2f * (drift?.value ?: 0f))), big * 0.6f))
+                drawRect(Brush.radialGradient(listOf(glowB.copy(alpha = 0.40f), Color.Transparent), Offset(size.width * 0.2f, size.height * 1.0f), big * 0.55f))
             }
     )
 }

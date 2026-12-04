@@ -153,6 +153,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
     val current = state.current
     val onHome = hasAudio && state.library.isNotEmpty()
     val homeLayer = rememberLayerBackdrop()
+    var homeTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(HomeTab.Songs) }
 
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
@@ -216,6 +217,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                         onBrowseLatest = { vm.setView(LibraryView.LATEST) },
                         onOpenView = { vm.setView(it) },
                         onPlayList = { list, start, from -> vm.playList(list, start, from) },
+                        tab = homeTab,
                     )
                 }
 
@@ -225,11 +227,11 @@ fun ObsidianApp(vm: PlayerViewModel) {
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp)
+                            .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 128.dp)
                             .background(
                                 Brush.verticalGradient(
-                                    0f to Obsidian.Base.copy(alpha = 0.92f),
-                                    0.6f to Obsidian.Base.copy(alpha = 0.55f),
+                                    0f to Obsidian.Base.copy(alpha = 0.55f),
+                                    0.6f to Obsidian.Base.copy(alpha = 0.28f),
                                     1f to Color.Transparent,
                                 )
                             )
@@ -274,6 +276,14 @@ fun ObsidianApp(vm: PlayerViewModel) {
                         onQueryChange = vm::setQuery,
                         onShuffle = vm::shufflePlay,
                     )
+                    AnimatedVisibility(
+                        visible = !searchOpen,
+                        modifier = Modifier.padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 12.dp + TopBarHeight + 10.dp),
+                        enter = fadeIn(tween(220)) + slideInVertically(spring(dampingRatio = 0.55f, stiffness = 260f)) { -it },
+                        exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { -it },
+                    ) {
+                        HomeTabBar(homeTab, accent, onSelect = { homeTab = it })
+                    }
                 }
 
                 // Dims everything while the view menu is open; tap outside to close.

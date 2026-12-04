@@ -71,7 +71,7 @@ enum class GlassStyle(
  * Specular rim: a bright top-left catch-light that fades around the edge, with a faint lower
  * glint. [tilt] slides the light across the glass as the phone moves, like a real lens.
  */
-private fun Modifier.specularRim(shape: Shape, strength: Float, accent: Color, tilt: (() -> Offset)?): Modifier =
+internal fun Modifier.specularRim(shape: Shape, strength: Float, accent: Color, tilt: (() -> Offset)?): Modifier =
     drawWithContent {
         drawContent()
         val t = tilt?.invoke() ?: Offset.Zero
@@ -201,3 +201,13 @@ fun Modifier.frostRow(shape: Shape, selected: Boolean, accent: Color): Modifier 
         Brush.linearGradient(listOf(Color.White.copy(alpha = if (selected) 0.40f else 0.14f), Color.White.copy(alpha = 0.02f))),
         shape,
     )
+
+/**
+ * Frosted glass for things that sit inside the scrolling content (where real refraction cannot
+ * sample itself): a milky gradient, a tint, and the same specular rim the true glass wears.
+ */
+fun Modifier.frostGlass(shape: Shape, tint: Color, rim: Float = 1f): Modifier = this
+    .clip(shape)
+    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f))))
+    .background(tint)
+    .specularRim(shape, rim, if (tint.alpha > 0f) tint.copy(alpha = 1f) else Color.White, null)

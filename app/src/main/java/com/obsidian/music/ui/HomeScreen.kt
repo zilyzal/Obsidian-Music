@@ -127,7 +127,7 @@ import kotlinx.coroutines.launch
 /** Height of the floating top bar's controls; the list starts below it and scrolls under it. */
 val TopBarHeight = 44.dp
 
-private enum class HomeTab(val label: String) { Songs("Songs"), Albums("Albums"), Artists("Artists") }
+enum class HomeTab(val label: String) { Songs("Songs"), Albums("Albums"), Artists("Artists") }
 
 private data class AlbumItem(val key: Long, val name: String, val artist: String, val cover: Track, val tracks: List<Track>)
 private data class ArtistItem(val name: String, val cover: Track, val tracks: List<Track>)
@@ -154,14 +154,14 @@ fun HomeList(
     onBrowseLatest: () -> Unit,
     onOpenView: (LibraryView) -> Unit,
     onPlayList: (List<Track>, Track, String) -> Unit,
+    tab: HomeTab,
 ) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    var tab by rememberSaveable { mutableStateOf(HomeTab.Songs) }
     var openAlbum by rememberSaveable { mutableStateOf<Long?>(null) }
     var openArtist by rememberSaveable { mutableStateOf<String?>(null) }
     val searching = query.isNotBlank()
-    val tabPosition by animateFloatAsState(tab.ordinal.toFloat(), spring(dampingRatio = 0.5f, stiffness = 300f), label = "tabPos")
+    androidx.compose.runtime.LaunchedEffect(tab) { openAlbum = null; openArtist = null }
 
     val albums = remember(library) {
         library.groupBy { it.albumId }.map { (id, list) ->
@@ -201,7 +201,7 @@ fun HomeList(
 
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 10.dp, bottom = bottom + bottomPadding + 16.dp),
+            contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 10.dp + (if (searching) 0.dp else 66.dp), bottom = bottom + bottomPadding + 16.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             if (inDetail) item(key = "header", contentType = "header") {
@@ -210,9 +210,8 @@ fun HomeList(
                         Row(
                             Modifier
                                 .padding(bottom = 10.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.10f))
                                 .bouncyClick(0.92f) { openAlbum = null; openArtist = null }
+                                .frostGlass(CircleShape, Color.White.copy(alpha = 0.04f))
                                 .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -237,11 +236,6 @@ fun HomeList(
                     if (album != null) {
                         Text(album.artist, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, modifier = Modifier.padding(top = 2.dp))
                     }
-                }
-            }
-            if (!inDetail && !searching) {
-                item(key = "tabs", contentType = "tabs") {
-                    HomeTabs(tabPosition, accent, onSelect = { tab = it }, modifier = Modifier.riseIn(0, 30.dp).padding(horizontal = 24.dp).padding(bottom = 14.dp))
                 }
             }
             if (showSongs) {
@@ -322,35 +316,37 @@ fun HomeList(
     }
 }
 
-/** Sliding segmented switch: a bright pill glides under the labels on a spring. */
+/**
+ * The Songs / Albums / Artists switch: a pane of true liquid glass with a thick glass lens that
+ * slides under the labels, stretching toward the tab it is heading to.
+ */
 @Composable
-private fun HomeTabs(position: Float, accent: Color, onSelect: (HomeTab) -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(28.dp)
+fun HomeTabBar(tab: HomeTab, accent: Color, onSelect: (HomeTab) -> Unit, modifier: Modifier = Modifier) {
+    val position by animateFloatAsState(tab.ordinal.toFloat(), spring(dampingRatio = 0.5f, stiffness = 300f), label = "tabPos")
+    val tabs = HomeTab.values()
     BoxWithConstraints(
         modifier
+            .padding(horizontal = 18.dp)
             .fillMaxWidth()
-            .height(56.dp)
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.08f))
-            .padding(4.dp),
+            .height(58.dp)
+            .liquidGlass(CircleShape, GlassStyle.Panel, tint = accent, tintAlpha = 0.16f)
+            .padding(5.dp),
     ) {
-        val w = maxWidth / HomeTab.values().size
+        val w = maxWidth / tabs.size
         Box(
             Modifier
                 .offset { IntOffset((w.toPx() * position).roundToInt(), 0) }
                 .width(w)
                 .fillMaxHeight()
                 .graphicsLayer {
-                    // The drop stretches toward where it is going, then snaps back round.
                     val d = kotlin.math.abs(position - kotlin.math.round(position)).coerceIn(0f, 0.5f)
                     scaleX = 1f + d * 0.7f
                     scaleY = 1f - d * 0.25f
                 }
-                .clip(RoundedCornerShape(24.dp))
-                .background(Brush.horizontalGradient(listOf(accent, iris(accent))))
+                .liquidGlass(CircleShape, GlassStyle.Lens, tint = accent, tintAlpha = 0.55f, rim = 1.3f)
         )
         Row(Modifier.fillMaxSize()) {
-            HomeTab.values().forEach { t ->
+            tabs.forEach { t ->
                 val on = kotlin.math.abs(position - t.ordinal) < 0.5f
                 val fg by animateColorAsState(if (on) Color.White else Obsidian.TextSecondary, tween(200), label = "tabFg")
                 Box(
@@ -369,9 +365,8 @@ private fun ActionPill(label: String, icon: ImageVector, filled: Boolean, accent
     Row(
         modifier
             .height(52.dp)
-            .clip(CircleShape)
-            .background(if (filled) Brush.horizontalGradient(listOf(accent, iris(accent))) else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.12f))))
-            .bouncyClick(0.92f, onClick),
+            .bouncyClick(0.92f, onClick)
+            .frostGlass(CircleShape, if (filled) accent.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.04f), rim = 1.2f),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -411,7 +406,7 @@ private fun AlbumCard(album: AlbumItem, index: Int, accent: Color, modifier: Mod
         Artwork(
             album.cover,
             coverShape,
-            Modifier.fillMaxWidth().aspectRatio(1f).shadow(18.dp, coverShape, ambientColor = own, spotColor = own),
+            Modifier.fillMaxWidth().aspectRatio(1f).shadow(18.dp, coverShape, ambientColor = own, spotColor = own).specularRim(coverShape, 1.2f, own, null),
             large = true,
         )
         Text(album.name, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
@@ -433,9 +428,8 @@ private fun ArtistRow(artist: ArtistItem, index: Int, onClick: () -> Unit) {
             .padding(horizontal = 24.dp)
             .fillMaxWidth()
             .graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 30.dp.toPx() }
-            .clip(RoundedCornerShape(26.dp))
-            .background(Color.White.copy(alpha = 0.07f))
             .bouncyClick(0.97f, onClick)
+            .frostGlass(RoundedCornerShape(30.dp), Color.White.copy(alpha = 0.03f))
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -773,19 +767,9 @@ private fun SongTile(
     val own = rememberAccent(track)
     val tone by animateColorAsState(own, tween(500), label = "tileTone")
     val bg by animateColorAsState(if (isCurrent) tone.copy(alpha = 0.46f) else tone.copy(alpha = 0.15f), tween(320), label = "tileBg")
-    // The playing song's cover blooms from a squircle into a scalloped cookie and turns slowly.
+    // The playing song's cover blooms from a squircle into a scalloped cookie.
     val morphN by animateFloatAsState(if (isCurrent) 2f else 5f, spring(dampingRatio = 0.4f, stiffness = 200f), label = "morphN")
     val morphA by animateFloatAsState(if (isCurrent) 0.08f else 0f, spring(dampingRatio = 0.4f, stiffness = 200f), label = "morphA")
-    val spin = remember { Animatable(0f) }
-    LaunchedEffect(isPlaying) {
-        if (isPlaying) {
-            while (true) {
-                val from = spin.value % 360f
-                spin.snapTo(from)
-                spin.animateTo(from + 360f, tween(((360f - from) / 360f * 9000f).toInt().coerceAtLeast(1), easing = androidx.compose.animation.core.LinearEasing))
-            }
-        }
-    }
     // A bright band sweeps across the tile the moment it becomes the playing song.
     val sweep = remember { Animatable(1f) }
     LaunchedEffect(isCurrent) {
@@ -809,8 +793,7 @@ private fun SongTile(
                 alpha = rise.value
                 translationY = (1f - rise.value) * 36.dp.toPx()
             }
-            .clip(shape)
-            .background(bg)
+            .frostGlass(shape, bg)
             .drawBehind {
                 if (sweep.value < 1f) {
                     val x = (sweep.value * 1.6f - 0.3f) * size.width
@@ -840,9 +823,7 @@ private fun SongTile(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(56.dp).graphicsLayer { rotationZ = spin.value }) {
-            Artwork(track, MorphShape(morphN, 9, morphA), Modifier.size(56.dp))
-        }
+        Artwork(track, MorphShape(morphN, 9, morphA), Modifier.size(56.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(track.title, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
