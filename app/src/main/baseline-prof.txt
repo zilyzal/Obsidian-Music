@@ -1,0 +1,3 @@
+HSPLcom/obsidian/music/**;->**(**)**
+HSPLcom/obsidian/music/ui/**;->**(**)**
+Lcom/obsidian/music/**;

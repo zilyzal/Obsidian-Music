@@ -411,7 +411,6 @@ private fun AlbumCard(album: AlbumItem, index: Int, accent: Color, modifier: Mod
             }
             .bouncyClick(0.95f, onClick),
     ) {
-        val own = rememberAccent(album.cover)
         val coverShape = remember(index) {
             when (index % 3) {
                 0 -> MorphShape(2f, 10, 0.055f)
@@ -422,7 +421,7 @@ private fun AlbumCard(album: AlbumItem, index: Int, accent: Color, modifier: Mod
         Artwork(
             album.cover,
             coverShape,
-            Modifier.fillMaxWidth().aspectRatio(1f).shadow(18.dp, coverShape, ambientColor = own, spotColor = own).specularRim(coverShape, 1.2f, own, null),
+            Modifier.fillMaxWidth().aspectRatio(1f),
             large = true,
         )
         Text(album.name, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
@@ -780,10 +779,8 @@ private fun SongTile(
     val liquidState = LocalScrollLiquid.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    // Every song carries its own cover colour, so the list is a spectrum, not one tint.
-    val own = rememberAccent(track)
-    val tone by animateColorAsState(own, tween(500), label = "tileTone")
-    val bg by animateColorAsState(if (isCurrent) tone.copy(alpha = 0.46f) else tone.copy(alpha = 0.15f), tween(320), label = "tileBg")
+    val origin = remember { floatArrayOf(0f, 0f) }
+    val ripple = remember { Animatable(1f) }
     // A bright band sweeps across the tile the moment it becomes the playing song.
     val sweep = remember { Animatable(1f) }
     LaunchedEffect(isCurrent) {
@@ -811,8 +808,16 @@ private fun SongTile(
                 translationY = (1f - rise.value) * 36.dp.toPx()
                 rotationZ = (1f - rise.value) * (if (index % 2 == 0) -5f else 5f)
             }
-            .tileGlass(shape, tone, if (isCurrent) 0.5f else 0.1f)
+            .tileGlass(shape, Color.White, if (isCurrent) 0.5f else 0.1f)
             .drawBehind {
+                if (ripple.value < 1f) {
+                    // Ink spreads from the touch point.
+                    drawCircle(
+                        Color.White.copy(alpha = 0.24f * (1f - ripple.value)),
+                        radius = size.width * 1.15f * ripple.value,
+                        center = Offset(origin[0], origin[1]),
+                    )
+                }
                 if (sweep.value < 1f) {
                     val x = (sweep.value * 1.6f - 0.3f) * size.width
                     drawRect(
@@ -826,7 +831,9 @@ private fun SongTile(
             }
             .pointerInput(track.id) {
                 detectTapGestures(
-                    onPress = {
+                    onPress = { off ->
+                        origin[0] = off.x; origin[1] = off.y
+                        scope.launch { ripple.snapTo(0f); ripple.animateTo(1f, tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
                         scope.launch { scale.animateTo(0.96f, spring(dampingRatio = 0.5f, stiffness = 600f)) }
                         tryAwaitRelease()
                         scope.launch { scale.animateTo(1f, spring(dampingRatio = 0.28f, stiffness = 320f)) }

@@ -170,7 +170,7 @@ fun NowPlaying(
             backProgress.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium))
         }
     }
-    val tilt = rememberTilt(enabled = true)
+    val tilt = rememberTilt(enabled = false)
 
     // Two layers: the coloured background (refracted by the controls) and the whole player
     // (refracted by the sheets that slide over it).
@@ -468,6 +468,19 @@ private fun SwipeArtwork(
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            // A bright plate sits behind the cover and wobbles to a new angle with every song.
+            val plate = remember { Animatable(0f) }
+            LaunchedEffect(track.id) {
+                plate.animateTo(if (track.id % 2L == 0L) -7f else 7f, spring(dampingRatio = 0.3f, stiffness = 110f))
+            }
+            val plateColor = LocalSkin.current.accent
+            Box(
+                Modifier
+                    .size(side)
+                    .graphicsLayer { rotationZ = plate.value; scaleX = 0.93f; scaleY = 0.93f }
+                    .clip(shape)
+                    .background(plateColor)
+            )
             if (playing) {
                 // A slow ripple leaves the cover with the beat of being played.
                 val pulse = rememberInfiniteTransition(label = "pulse").animateFloat(

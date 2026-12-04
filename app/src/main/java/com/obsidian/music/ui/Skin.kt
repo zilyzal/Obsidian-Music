@@ -54,17 +54,14 @@ fun skinFor(source: Color): Skin {
 
 val LocalSkin = compositionLocalOf { skinFor(Obsidian.Accent) }
 
-/** Provides the [Skin] for [accent]; every colour glides to the next song's palette. */
+/**
+ * Provides the [Skin] for [accent]. It switches once per song; each surface glides to its new
+ * colour on its own, so a song change does not recompose the whole screen every frame.
+ */
 @Composable
 fun ProvideSkin(accent: Color, content: @Composable () -> Unit) {
-    val target = skinFor(accent)
-    val spec = tween<Color>(600)
-    val bg by animateColorAsState(target.bg, spec, label = "skBg")
-    val c by animateColorAsState(target.container, spec, label = "skC")
-    val ch by animateColorAsState(target.containerHigh, spec, label = "skCH")
-    val ac by animateColorAsState(target.accent, spec, label = "skA")
-    val on by animateColorAsState(target.onAccent, spec, label = "skOn")
-    CompositionLocalProvider(LocalSkin provides Skin(bg, c, ch, ac, on), content = content)
+    val skin = remember(accent) { skinFor(accent) }
+    CompositionLocalProvider(LocalSkin provides skin, content = content)
 }
 
 /**

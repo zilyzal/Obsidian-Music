@@ -75,6 +75,11 @@ fun MiniPlayer(
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val swipe = remember { Animatable(0f) }
+    val bump = remember { Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(track.id) {
+        bump.snapTo(0.93f)
+        bump.animateTo(1f, spring(dampingRatio = 0.28f, stiffness = 320f))
+    }
     val threshold = with(LocalDensity.current) { 84.dp.toPx() }
     val travel = with(LocalDensity.current) { 220.dp.toPx() }
 
@@ -83,6 +88,7 @@ fun MiniPlayer(
             .padding(horizontal = 12.dp)
             .fillMaxWidth()
             .height(70.dp)
+            .graphicsLayer { scaleX = bump.value; scaleY = bump.value }
             .liquidClickable(press, onClick = onOpen)
             .draggable(
                 orientation = Orientation.Horizontal,
