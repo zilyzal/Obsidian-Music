@@ -153,13 +153,14 @@ fun ObsidianApp(vm: PlayerViewModel) {
     val current = state.current
     val onHome = hasAudio && state.library.isNotEmpty()
     val homeLayer = rememberLayerBackdrop()
+    val bgLayer = rememberLayerBackdrop()
     var homeTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(HomeTab.Songs) }
 
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             // Everything the floating glass refracts: background glows and the song list.
             Box(Modifier.fillMaxSize().layerBackdrop(homeLayer)) {
-                TonalBackground(accent)
+                TonalBackground(accent, Modifier.layerBackdrop(bgLayer))
 
                 when {
                     !hasAudio -> WelcomeScreen(accent = accent, blocked = blocked) {
@@ -199,7 +200,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                         )
                     }
 
-                    else -> HomeList(
+                    else -> androidx.compose.runtime.CompositionLocalProvider(LocalBgBackdrop provides bgLayer) { HomeList(
                         library = state.library,
                         favorites = state.favorites,
                         stats = state.stats,
@@ -218,7 +219,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                         onOpenView = { vm.setView(it) },
                         onPlayList = { list, start, from -> vm.playList(list, start, from) },
                         tab = homeTab,
-                    )
+                    ) }
                 }
 
                 if (onHome) {
@@ -437,7 +438,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .padding(horizontal = 40.dp)
-                            .liquidGlass(CircleShape, GlassStyle.Panel, tint = accent, tintAlpha = 0.34f)
+                            .liquidGlass(CircleShape, GlassStyle.Panel, tint = accent, tintAlpha = 0.12f)
                             .padding(horizontal = 18.dp, vertical = 11.dp),
                     )
                 }

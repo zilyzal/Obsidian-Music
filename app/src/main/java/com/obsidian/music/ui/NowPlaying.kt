@@ -551,7 +551,7 @@ private fun PlayLens(isPlaying: Boolean, accent: Color, onToggle: () -> Unit) {
             .size(width = width, height = 80.dp)
             .shadow(26.dp, lens, ambientColor = accent, spotColor = accent)
             .liquidClickable(press, onClick = onToggle)
-            .liquidGlass(lens, GlassStyle.Lens, tint = accent, tintAlpha = 0.58f, rim = 1.4f, press = { press.value }),
+            .liquidGlass(lens, GlassStyle.Lens, tint = accent, tintAlpha = 0.30f, rim = 1.5f, press = { press.value }),
         contentAlignment = Alignment.Center,
     ) {
         PlayPauseIcon(isPlaying, size = 38, tint = Color.White)

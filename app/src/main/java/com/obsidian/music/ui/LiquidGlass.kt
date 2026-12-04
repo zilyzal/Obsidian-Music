@@ -41,6 +41,12 @@ import kotlinx.coroutines.launch
 val LocalGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
 /** Phone tilt in -1..1 on both axes. When set, the catch-light on glass slides as the phone moves. */
+/** Background-only layer, so tiles inside the scrolling page can refract the colour behind the list. */
+val LocalBgBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/** Scroll liquid: signed stretch (about -0.09..0.09) that rows wobble with while the list moves. */
+val LocalScrollLiquid = staticCompositionLocalOf<androidx.compose.runtime.State<Float>?> { null }
+
 val LocalGlassTilt = compositionLocalOf<(() -> Offset)?> { null }
 
 /** Optical presets. Thicker glass bends more light at its rim; heavier frost keeps text readable. */
@@ -52,16 +58,18 @@ enum class GlassStyle(
     val aberration: Boolean,
 ) {
     /** Small pills and round buttons that float over the list. */
-    Pill(blur = 2.dp, refractionHeight = 18.dp, refractionAmount = 40.dp, surface = 0.16f, aberration = true),
+    Pill(blur = 1.dp, refractionHeight = 20.dp, refractionAmount = 46.dp, surface = 0.04f, aberration = true),
 
     /** Mini player and menus: frosted enough that nothing behind competes with their text. */
-    Panel(blur = 9.dp, refractionHeight = 22.dp, refractionAmount = 46.dp, surface = 0.36f, aberration = true),
+    Panel(blur = 5.dp, refractionHeight = 24.dp, refractionAmount = 50.dp, surface = 0.16f, aberration = true),
 
     /** Thick lens for the big play button and the player deck. */
-    Lens(blur = 1.5.dp, refractionHeight = 28.dp, refractionAmount = 58.dp, surface = 0.07f, aberration = true),
+    Lens(blur = 0.5.dp, refractionHeight = 30.dp, refractionAmount = 64.dp, surface = 0.02f, aberration = true),
 
     /** Bottom sheets over the player: heavy frost, gentle rim. */
-    Sheet(blur = 16.dp, refractionHeight = 24.dp, refractionAmount = 38.dp, surface = 0.52f, aberration = true),
+    Sheet(blur = 12.dp, refractionHeight = 24.dp, refractionAmount = 42.dp, surface = 0.34f, aberration = true),
+    /** Tiles in the scrolling page: crystal clear, sampling the background behind the list. */
+    Tile(blur = 1.dp, refractionHeight = 14.dp, refractionAmount = 30.dp, surface = 0.03f, aberration = true),
 
     /** Seek thumb: clear glass that magnifies the bar beneath it. */
     Thumb(blur = 0.5.dp, refractionHeight = 8.dp, refractionAmount = 18.dp, surface = 0f, aberration = true),
@@ -78,7 +86,7 @@ internal fun Modifier.specularRim(shape: Shape, strength: Float, accent: Color, 
         val dx = size.width * 0.55f * t.x
         val dy = size.height * 0.55f * t.y
         val brush = Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.55f * strength),
+            0f to Color.White.copy(alpha = 0.85f * strength),
             0.32f to Color.White.copy(alpha = 0.10f * strength),
             0.68f to accent.copy(alpha = 0.16f * strength),
             1f to Color.White.copy(alpha = 0.30f * strength),
@@ -97,9 +105,9 @@ internal fun Modifier.specularRim(shape: Shape, strength: Float, accent: Color, 
     }
 
 private val sheen = Brush.verticalGradient(
-    0f to Color.White.copy(alpha = 0.10f),
-    0.45f to Color.Transparent,
-    1f to Color.Black.copy(alpha = 0.10f),
+    0f to Color.White.copy(alpha = 0.14f),
+    0.5f to Color.Transparent,
+    1f to Color.White.copy(alpha = 0.04f),
 )
 
 /**
@@ -211,3 +219,10 @@ fun Modifier.frostGlass(shape: Shape, tint: Color, rim: Float = 1f): Modifier = 
     .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f))))
     .background(tint)
     .specularRim(shape, rim, if (tint.alpha > 0f) tint.copy(alpha = 1f) else Color.White, null)
+
+/** True glass over the background layer when there is one, frosted glass otherwise. */
+fun Modifier.tileGlass(shape: Shape, tint: Color, tintAlpha: Float, rim: Float = 1f): Modifier = composed {
+    val bg = LocalBgBackdrop.current
+    if (bg != null) this.liquidGlass(shape, GlassStyle.Tile, tint = tint, tintAlpha = tintAlpha, rim = rim, backdrop = bg)
+    else this.frostGlass(shape, tint.copy(alpha = tintAlpha), rim)
+}

@@ -105,7 +105,7 @@ fun MiniPlayer(
                 shape,
                 GlassStyle.Panel,
                 tint = accent,
-                tintAlpha = 0.24f,
+                tintAlpha = 0.10f,
                 press = { maxOf(press.value, (abs(swipe.value) / travel).coerceIn(0f, 1f) * 0.6f) },
             ),
     ) {
@@ -119,9 +119,7 @@ fun MiniPlayer(
                 .padding(start = 11.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val morphN by androidx.compose.animation.core.animateFloatAsState(if (isPlaying) 2.3f else 5f, spring(dampingRatio = 0.4f, stiffness = 200f), label = "miniN")
-            val morphA by androidx.compose.animation.core.animateFloatAsState(if (isPlaying) 0.07f else 0f, spring(dampingRatio = 0.4f, stiffness = 200f), label = "miniA")
-            Artwork(track, MorphShape(morphN, 9, morphA), artModifier.size(50.dp))
+            Artwork(track, RoundedCornerShape(17.dp), artModifier.size(48.dp))
             Spacer(Modifier.width(12.dp))
             AnimatedContent(
                 targetState = track,

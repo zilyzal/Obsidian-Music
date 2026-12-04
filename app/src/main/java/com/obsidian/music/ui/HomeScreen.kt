@@ -122,6 +122,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.ChevronRight
 import kotlin.math.roundToInt
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import kotlinx.coroutines.launch
 
 /** Height of the floating top bar's controls; the list starts below it and scrolls under it. */
@@ -161,6 +162,19 @@ fun HomeList(
     var openAlbum by rememberSaveable { mutableStateOf<Long?>(null) }
     var openArtist by rememberSaveable { mutableStateOf<String?>(null) }
     val searching = query.isNotBlank()
+    val liquid = remember { Animatable(0f) }
+    val liquidScope = rememberCoroutineScope()
+    val liquidConn = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                liquidScope.launch {
+                    liquid.snapTo((liquid.value + available.y * 0.0007f).coerceIn(-0.09f, 0.09f))
+                    liquid.animateTo(0f, spring(dampingRatio = 0.3f, stiffness = 130f))
+                }
+                return Offset.Zero
+            }
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(tab) { openAlbum = null; openArtist = null }
 
     val albums = remember(library) {
@@ -199,8 +213,9 @@ fun HomeList(
         val from = album?.name ?: artist?.name ?: p.view.label
         val showSongs = p.tab == HomeTab.Songs || inDetail
 
+        androidx.compose.runtime.CompositionLocalProvider(LocalScrollLiquid provides liquid.asState()) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().nestedScroll(liquidConn),
             contentPadding = PaddingValues(top = top + 12.dp + TopBarHeight + 10.dp + (if (searching) 0.dp else 66.dp), bottom = bottom + bottomPadding + 16.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
@@ -211,7 +226,7 @@ fun HomeList(
                             Modifier
                                 .padding(bottom = 10.dp)
                                 .bouncyClick(0.92f) { openAlbum = null; openArtist = null }
-                                .frostGlass(CircleShape, Color.White.copy(alpha = 0.04f))
+                                .tileGlass(CircleShape, Color.White, 0.05f)
                                 .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -313,6 +328,7 @@ fun HomeList(
                 }
             }
         }
+        }
     }
 }
 
@@ -329,7 +345,7 @@ fun HomeTabBar(tab: HomeTab, accent: Color, onSelect: (HomeTab) -> Unit, modifie
             .padding(horizontal = 18.dp)
             .fillMaxWidth()
             .height(58.dp)
-            .liquidGlass(CircleShape, GlassStyle.Panel, tint = accent, tintAlpha = 0.16f)
+            .liquidGlass(CircleShape, GlassStyle.Panel, tint = accent, tintAlpha = 0.06f)
             .padding(5.dp),
     ) {
         val w = maxWidth / tabs.size
@@ -343,7 +359,7 @@ fun HomeTabBar(tab: HomeTab, accent: Color, onSelect: (HomeTab) -> Unit, modifie
                     scaleX = 1f + d * 0.7f
                     scaleY = 1f - d * 0.25f
                 }
-                .liquidGlass(CircleShape, GlassStyle.Lens, tint = accent, tintAlpha = 0.55f, rim = 1.3f)
+                .liquidGlass(CircleShape, GlassStyle.Lens, tint = accent, tintAlpha = 0.30f, rim = 1.4f)
         )
         Row(Modifier.fillMaxSize()) {
             tabs.forEach { t ->
@@ -366,7 +382,7 @@ private fun ActionPill(label: String, icon: ImageVector, filled: Boolean, accent
         modifier
             .height(52.dp)
             .bouncyClick(0.92f, onClick)
-            .frostGlass(CircleShape, if (filled) accent.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.04f), rim = 1.2f),
+            .tileGlass(CircleShape, if (filled) accent else Color.White, if (filled) 0.45f else 0.05f, rim = 1.2f),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -429,7 +445,7 @@ private fun ArtistRow(artist: ArtistItem, index: Int, onClick: () -> Unit) {
             .fillMaxWidth()
             .graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 30.dp.toPx() }
             .bouncyClick(0.97f, onClick)
-            .frostGlass(RoundedCornerShape(30.dp), Color.White.copy(alpha = 0.03f))
+            .tileGlass(RoundedCornerShape(30.dp), Color.White, 0.04f)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -520,7 +536,7 @@ private fun ViewPill(view: LibraryView, open: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .liquidClickable(press, onClick = onClick)
-            .liquidGlass(CircleShape, GlassStyle.Pill, tint = hue, tintAlpha = 0.30f, press = { press.value })
+            .liquidGlass(CircleShape, GlassStyle.Pill, tint = hue, tintAlpha = 0.14f, press = { press.value })
             .height(TopBarHeight)
             .animateContentSize(spring(dampingRatio = 0.75f, stiffness = 420f))
             .padding(start = 18.dp, end = 12.dp),
@@ -761,15 +777,13 @@ private fun SongTile(
             rise.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 300f))
         }
     }
+    val liquidState = LocalScrollLiquid.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     // Every song carries its own cover colour, so the list is a spectrum, not one tint.
     val own = rememberAccent(track)
     val tone by animateColorAsState(own, tween(500), label = "tileTone")
     val bg by animateColorAsState(if (isCurrent) tone.copy(alpha = 0.46f) else tone.copy(alpha = 0.15f), tween(320), label = "tileBg")
-    // The playing song's cover blooms from a squircle into a scalloped cookie.
-    val morphN by animateFloatAsState(if (isCurrent) 2f else 5f, spring(dampingRatio = 0.4f, stiffness = 200f), label = "morphN")
-    val morphA by animateFloatAsState(if (isCurrent) 0.08f else 0f, spring(dampingRatio = 0.4f, stiffness = 200f), label = "morphA")
     // A bright band sweeps across the tile the moment it becomes the playing song.
     val sweep = remember { Animatable(1f) }
     LaunchedEffect(isCurrent) {
@@ -789,11 +803,14 @@ private fun SongTile(
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = scale.value; scaleY = scale.value
+                val s = liquidState?.value ?: 0f
+                val wob = kotlin.math.abs(s)
+                scaleX = scale.value * (1f + wob * 0.9f)
+                scaleY = scale.value * (1f - wob * 0.7f)
                 alpha = rise.value
                 translationY = (1f - rise.value) * 36.dp.toPx()
             }
-            .frostGlass(shape, bg)
+            .tileGlass(shape, tone, bg.alpha * 0.8f)
             .drawBehind {
                 if (sweep.value < 1f) {
                     val x = (sweep.value * 1.6f - 0.3f) * size.width
@@ -823,7 +840,7 @@ private fun SongTile(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(track, MorphShape(morphN, 9, morphA), Modifier.size(56.dp))
+        Artwork(track, RoundedCornerShape(19.dp), Modifier.size(56.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(track.title, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
