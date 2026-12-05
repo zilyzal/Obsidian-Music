@@ -45,7 +45,7 @@ class ShotTest {
                         LibraryScreen(tracks, emptySet(), PlayStats(), LibraryView.LATEST, "", tracks[2], true, HomeTab.Songs, 96.dp, {}, {}, {}, {}, {}, { _, _, _ -> })
                     }
                 }
-                Box(Modifier.fillMaxSize().padding(bottom = 40.dp), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                Box(Modifier.fillMaxSize().padding(bottom = 0.dp), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
                     MiniPlayer(tracks[2], tracks[1], tracks[3], true, { 70_000L }, tracks[2].durationMs, {}, {}, {}, {})
                 }
             }
@@ -57,7 +57,7 @@ class ShotTest {
             Box(Modifier.fillMaxSize()) {
                 SolidBackground(accent, 0.14f, 0.93f)
                 Column(Modifier.fillMaxSize().padding(top = 28.dp)) {
-                    TopBar(HomeTab.Songs, {}, "", false, {}, {})
+                    TopBar(HomeTab.Albums, {}, "", false, {}, {})
                                         Box(Modifier.weight(1f)) {
                         LibraryScreen(tracks, emptySet(), PlayStats(), LibraryView.LATEST, "", null, false, HomeTab.Albums, 0.dp, {}, {}, {}, {}, {}, { _, _, _ -> })
                     }
