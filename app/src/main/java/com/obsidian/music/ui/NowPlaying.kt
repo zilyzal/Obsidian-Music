@@ -51,6 +51,9 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.onSizeChanged
@@ -148,99 +151,77 @@ fun NowPlaying(
                         },
                         onDragCancel = { scope.launch { pull.animateTo(0f) } },
                     )
-                }
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                },
         ) {
-            // Header
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Icons.Rounded.KeyboardArrowDown, "Close player", onClick = onClose)
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("PLAYING FROM", style = ObsidianType.Overline, color = Obsidian.TextTertiary)
-                    Text(playingFrom, style = ObsidianType.MiniTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                RoundButton(Icons.Rounded.QueueMusic, "Up next", onClick = { sheet = 1 })
-            }
-
-            Spacer(Modifier.weight(0.5f))
-
-            // Cover. It shrinks a little while paused and springs back when playing.
-            val coverScale by animateFloatAsState(if (isPlaying) 1f else 0.88f, spring(dampingRatio = 0.55f, stiffness = 260f), label = "coverScale")
+            // Full-bleed cover with the close and queue buttons floating on it.
             Box(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .graphicsLayer { scaleX = coverScale; scaleY = coverScale },
+                    .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)),
             ) {
-                // Two plates tilted behind the cover give it depth.
-                Box(
-                    Modifier.fillMaxSize().padding(horizontal = 26.dp)
-                        .graphicsLayer { rotationZ = -6f; translationY = 6.dp.toPx() }
-                        .skinBlock(RoundedCornerShape(40.dp)) { containerHigh }
-                )
-                Box(
-                    Modifier.fillMaxSize().padding(horizontal = 26.dp)
-                        .graphicsLayer { rotationZ = 5f; translationY = 2.dp.toPx() }
-                        .skinBlock(RoundedCornerShape(40.dp)) { container }
-                )
                 TrackPager(
                     previous = previous, current = track, next = next,
                     onPrevious = onSkipBack, onNext = onSkipNext,
-                    pageSpacing = 0.dp,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 26.dp),
-                    parallax = true,
                     modifier = Modifier.fillMaxSize(),
                 ) { t, offset ->
                     if (t != null) {
                         Artwork(
-                            t, RoundedCornerShape(40.dp),
+                            t, androidx.compose.ui.graphics.RectangleShape,
                             Modifier.fillMaxSize().then(if (offset == 0) artModifier else Modifier),
                             large = true,
                         )
                     }
                 }
-            }
-
-            Spacer(Modifier.weight(0.5f))
-
-            // Title and artist
-            AnimatedContent(
-                targetState = track,
-                contentKey = { it.id },
-                modifier = Modifier.fillMaxWidth(),
-                transitionSpec = {
-                    (fadeIn(tween(200, delayMillis = 60)) + slideInVertically(spring(stiffness = 500f)) { it / 3 }) togetherWith
-                        (fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 3 })
-                },
-                label = "titles",
-            ) { t ->
-                Column(Modifier.fillMaxWidth()) {
-                    Text(t.title, style = ObsidianType.PlayerTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee(initialDelayMillis = 1500, velocity = 30.dp))
-                    Text(t.artist, style = ObsidianType.PlayerArtist, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(t.album, style = ObsidianType.Caption, color = Obsidian.TextTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                Row(
+                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    RoundButton(Icons.Rounded.KeyboardArrowDown, "Close player", onClick = onClose)
+                    RoundButton(Icons.Rounded.QueueMusic, "Up next", onClick = { sheet = 1 })
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-            SeekBar(isPlaying, positionProvider, durationMs, onSeek)
-            TimeRow(positionProvider, durationMs)
+            Column(
+                Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 24.dp),
+            ) {
+                Spacer(Modifier.height(20.dp))
+                AnimatedContent(
+                    targetState = track,
+                    contentKey = { it.id },
+                    modifier = Modifier.fillMaxWidth(),
+                    transitionSpec = {
+                        (fadeIn(tween(200, delayMillis = 60)) + slideInVertically(spring(stiffness = 500f)) { it / 3 }) togetherWith
+                            (fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 3 })
+                    },
+                    label = "titles",
+                ) { t ->
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(t.title, style = ObsidianType.PlayerTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee(initialDelayMillis = 1500, velocity = 30.dp))
+                        Text(t.artist, style = ObsidianType.PlayerArtist, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    }
+                }
 
-            Spacer(Modifier.height(10.dp))
-            // Controls: shuffle, previous, play, next, favourite
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Icons.Rounded.Shuffle, if (shuffle) "Shuffle on" else "Shuffle off", bright = shuffle, onClick = onShuffle)
-                RoundButton(Icons.Rounded.SkipPrevious, "Previous", size = 56.dp, onClick = onPrevious)
-                PlayButton(isPlaying, onToggle)
-                RoundButton(Icons.Rounded.SkipNext, "Next", size = 56.dp, onClick = onNext)
-                StarButton(favorite, onFavorite)
-            }
+                Spacer(Modifier.weight(1f))
+                SeekBar(positionProvider, durationMs, onSeek)
+                TimeRow(positionProvider, durationMs)
+                Spacer(Modifier.height(6.dp))
 
-            Spacer(Modifier.weight(0.35f))
-            Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Chip(if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (repeatOne) "Repeat song" else "Repeat off", repeatOne, Modifier.weight(1f), onRepeat)
-                Chip(Icons.Rounded.Bedtime, "Sleep", sleepAtMs != null || sleepAfterSong, Modifier.weight(1f)) { sheet = 2 }
-                Chip(Icons.Rounded.QueueMusic, "Up next", false, Modifier.weight(1f)) { sheet = 1 }
+                // Shuffle, previous, play, next, favourite
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    IconAction(Icons.Rounded.Shuffle, if (shuffle) "Shuffle on" else "Shuffle off", on = shuffle, onClick = onShuffle)
+                    IconAction(Icons.Rounded.SkipPrevious, "Previous", size = 60.dp, iconSize = 38.dp, onClick = onPrevious)
+                    PlayButton(isPlaying, onToggle)
+                    IconAction(Icons.Rounded.SkipNext, "Next", size = 60.dp, iconSize = 38.dp, onClick = onNext)
+                    StarButton(favorite, onFavorite)
+                }
+
+                Spacer(Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    UtilItem(if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (repeatOne) "Repeat song" else "Repeat", repeatOne, onRepeat)
+                    UtilItem(Icons.Rounded.Bedtime, "Sleep", sleepAtMs != null || sleepAfterSong) { sheet = 2 }
+                    UtilItem(Icons.Rounded.QueueMusic, "Up next", false) { sheet = 1 }
+                }
             }
         }
 
@@ -249,17 +230,16 @@ fun NowPlaying(
             title = "Up next",
             subtitle = if (upNext.isEmpty()) "Nothing queued after this song" else "${upNext.size} songs",
         ) {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                 items(upNext, key = { it.windowIndex }) { e ->
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .bouncyClick(0.97f) { onJumpTo(e); sheet = 0 }
-                            .skinBlock(RoundedCornerShape(20.dp)) { containerHigh }
-                            .padding(10.dp),
+                            .bouncyClick(0.98f) { onJumpTo(e); sheet = 0 }
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Artwork(e.track, RoundedCornerShape(14.dp), Modifier.size(44.dp))
+                        Artwork(e.track, RoundedCornerShape(10.dp), Modifier.size(46.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(e.track.title, style = ObsidianType.MiniTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -280,7 +260,7 @@ fun NowPlaying(
                 else -> "Off"
             },
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column {
                 listOf(15, 30, 45, 60).forEach { m -> SheetRow("$m minutes", null) { onSleep(m); sheet = 0 } }
                 SheetRow("End of this song", null, selected = sleepAfterSong) { onSleepAfterSong(); sheet = 0 }
                 if (sleepAfterSong || leftMin != null) SheetRow("Turn off", null) { onSleep(0); sheet = 0 }
@@ -292,9 +272,8 @@ fun NowPlaying(
 @Composable
 private fun PlayButton(isPlaying: Boolean, onToggle: () -> Unit) {
     val skin = LocalSkin.current
-    // Circle while paused, scalloped cookie while playing.
-    val n by animateFloatAsState(if (isPlaying) 2.7f else 2f, spring(dampingRatio = 0.5f, stiffness = 300f), label = "playN")
-    val amp by animateFloatAsState(if (isPlaying) 0.05f else 0f, spring(dampingRatio = 0.5f, stiffness = 300f), label = "playAmp")
+    // Round while paused, a rounded square while playing.
+    val corner by animateDpAsState(if (isPlaying) 26.dp else 38.dp, spring(dampingRatio = 0.55f, stiffness = 320f), label = "playCorner")
     // A ring expands from the button each time it is toggled.
     val ring = remember { Animatable(1f) }
     var first by remember { mutableStateOf(true) }
@@ -305,34 +284,28 @@ private fun PlayButton(isPlaying: Boolean, onToggle: () -> Unit) {
     }
     Box(
         Modifier
-            .size(88.dp)
+            .size(76.dp)
             .drawBehind {
                 val r = ring.value
                 if (r < 1f) drawCircle(skin.accent.copy(alpha = 1f - r), radius = size.minDimension / 2f * (1f + r * 0.55f), style = Stroke(4.dp.toPx() * (1f - r)))
             }
             .bouncyClick(0.9f, onToggle)
-            .skinBlock(MorphShape(n, 10, amp)) { accent },
+            .skinBlock(RoundedCornerShape(corner)) { accent },
         contentAlignment = Alignment.Center,
     ) {
-        PlayPauseIcon(isPlaying, size = 44.dp, tint = skin.onAccent)
+        PlayPauseIcon(isPlaying, size = 40.dp, tint = skin.onAccent)
     }
 }
 
+/** Icon and label side by side, no container; accent when switched on. */
 @Composable
-private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun UtilItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     val skin = LocalSkin.current
-    val ink = if (on) skin.onAccent else Obsidian.TextPrimary
-    Row(
-        modifier
-            .height(46.dp)
-            .bouncyClick(0.94f, onClick)
-            .skinBlock(RoundedCornerShape(23.dp)) { if (on) accent2 else container },
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = ObsidianType.Caption, color = ink, maxLines = 1)
+    val ink = if (on) skin.accent else Obsidian.TextSecondary
+    Row(Modifier.bouncyClick(0.92f, onClick).padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = ink, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = ObsidianType.Button, color = ink, maxLines = 1)
     }
 }
 
@@ -341,88 +314,64 @@ private fun TimeRow(positionProvider: () -> Long, durationMs: Long) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         val p = positionProvider()
         Text(formatTime(p), style = ObsidianType.Duration, color = Obsidian.TextSecondary)
-        Text("-" + formatTime((durationMs - p).coerceAtLeast(0L)), style = ObsidianType.Duration, color = Obsidian.TextSecondary)
+        Text(formatTime(durationMs), style = ObsidianType.Duration, color = Obsidian.TextSecondary)
     }
 }
 
-/**
- * A wavy progress line: the played part ripples while music plays and goes flat when paused or
- * dragged; the round handle grows while held. Everything animated is read while drawing.
- */
+/** A thin straight line. The handle grows and a time bubble appears while you drag. */
 @Composable
-private fun SeekBar(isPlaying: Boolean, positionProvider: () -> Long, durationMs: Long, onSeek: (Long) -> Unit) {
+private fun SeekBar(positionProvider: () -> Long, durationMs: Long, onSeek: (Long) -> Unit) {
     val skin = LocalSkin.current
     val haptics = LocalHapticFeedback.current
     val dur = durationMs.coerceAtLeast(1L)
     var drag by remember { mutableStateOf<Float?>(null) }
-    val amp = remember { Animatable(0f) }
-    val phase = remember { Animatable(0f) }
     val grow by animateFloatAsState(if (drag != null) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "grow")
-    LaunchedEffect(isPlaying, drag != null) {
-        amp.animateTo(if (isPlaying && drag == null) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 200f))
-    }
-    LaunchedEffect(isPlaying) {
-        if (isPlaying) while (true) { phase.snapTo(0f); phase.animateTo(1f, tween(1500, easing = LinearEasing)) }
-    }
     var lastTick by remember { mutableIntStateOf(-1) }
-
     var widthPx by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxWidth().height(40.dp).onSizeChanged { widthPx = it.width }) {
-    drag?.let { f ->
-        Text(
-            formatTime((f * dur).toLong()),
-            style = ObsidianType.Caption,
-            color = skin.onAccent,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .offset { IntOffset((widthPx * f - 26.dp.toPx()).toInt().coerceIn(0, (widthPx - 52.dp.toPx()).toInt().coerceAtLeast(0)), -38.dp.toPx().toInt()) }
-                .width(52.dp)
-                .skinBlock(RoundedCornerShape(14.dp)) { accent }
-                .padding(vertical = 5.dp),
-        )
-    }
-    Canvas(
-        Modifier
-            .fillMaxSize()
-            .pointerInput(dur) { detectTapGestures { o -> onSeek((o.x / size.width * dur).toLong().coerceIn(0L, dur)) } }
-            .pointerInput(dur) {
-                detectHorizontalDragGestures(
-                    onDragStart = { o ->
-                        haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                        drag = (o.x / size.width).coerceIn(0f, 1f)
-                        lastTick = (drag!! * 20).toInt()
-                    },
-                    onDragCancel = { drag = null },
-                    onDragEnd = { drag?.let { onSeek((it * dur).toLong()) }; drag = null },
-                    onHorizontalDrag = { change, _ ->
-                        val f = (change.position.x / size.width).coerceIn(0f, 1f)
-                        drag = f
-                        val step = (f * 20).toInt()
-                        if (step != lastTick) { lastTick = step; haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
-                    },
-                )
-            },
-    ) {
-        val frac = drag ?: (positionProvider().toFloat() / dur).coerceIn(0f, 1f)
-        val h = 6.dp.toPx()
-        val cy = size.height / 2f
-        val x = size.width * frac
-        val len = 28.dp.toPx()
-        val a = amp.value * 5.dp.toPx()
-        drawLine(Color.White.copy(alpha = 0.2f), Offset(x, cy), Offset(size.width, cy), h, StrokeCap.Round)
-        val path = Path()
-        path.moveTo(0f, cy)
-        var px = 0f
-        val step = 4.dp.toPx()
-        while (px <= x) {
-            val ramp = (px / (len * 0.8f)).coerceIn(0f, 1f)
-            path.lineTo(px, cy + sin((px / len - phase.value) * 2f * PI.toFloat()) * a * ramp)
-            px += step
+    Box(Modifier.fillMaxWidth().height(36.dp).onSizeChanged { widthPx = it.width }) {
+        drag?.let { f ->
+            Text(
+                formatTime((f * dur).toLong()),
+                style = ObsidianType.Caption,
+                color = skin.onAccent,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .offset { IntOffset((widthPx * f - 26.dp.toPx()).toInt().coerceIn(0, (widthPx - 52.dp.toPx()).toInt().coerceAtLeast(0)), -38.dp.toPx().toInt()) }
+                    .width(52.dp)
+                    .skinBlock(RoundedCornerShape(10.dp)) { accent }
+                    .padding(vertical = 5.dp),
+            )
         }
-        path.lineTo(x, cy)
-        drawPath(path, skin.accent, style = Stroke(h, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawCircle(Color.White, radius = (9f + 6f * grow).dp.toPx(), center = Offset(x, cy))
-    }
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(dur) { detectTapGestures { o -> onSeek((o.x / size.width * dur).toLong().coerceIn(0L, dur)) } }
+                .pointerInput(dur) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { o ->
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                            drag = (o.x / size.width).coerceIn(0f, 1f)
+                            lastTick = (drag!! * 20).toInt()
+                        },
+                        onDragCancel = { drag = null },
+                        onDragEnd = { drag?.let { onSeek((it * dur).toLong()) }; drag = null },
+                        onHorizontalDrag = { change, _ ->
+                            val f = (change.position.x / size.width).coerceIn(0f, 1f)
+                            drag = f
+                            val step = (f * 20).toInt()
+                            if (step != lastTick) { lastTick = step; haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
+                        },
+                    )
+                },
+        ) {
+            val frac = drag ?: (positionProvider().toFloat() / dur).coerceIn(0f, 1f)
+            val h = (4f + 2f * grow).dp.toPx()
+            val cy = size.height / 2f
+            val x = size.width * frac
+            drawLine(Color.White.copy(alpha = 0.22f), Offset(0f, cy), Offset(size.width, cy), h, StrokeCap.Round)
+            drawLine(skin.accent, Offset(0f, cy), Offset(x, cy), h, StrokeCap.Round)
+            drawCircle(Color.White, radius = (6f + 5f * grow).dp.toPx(), center = Offset(x, cy))
+        }
     }
 }
 
@@ -438,7 +387,7 @@ private fun StarButton(favorite: Boolean, onClick: () -> Unit) {
     }
     Box(
         Modifier
-            .size(44.dp)
+            .size(48.dp)
             .drawBehind {
                 val b = burst.value
                 if (b < 1f) drawCircle(skin.accent2.copy(alpha = 1f - b), radius = size.minDimension / 2f * (1f + b * 1.1f), style = Stroke(3.dp.toPx() * (1f - b)))
@@ -448,10 +397,10 @@ private fun StarButton(favorite: Boolean, onClick: () -> Unit) {
                 scaleX = pop; scaleY = pop
             },
     ) {
-        RoundButton(
+        IconAction(
             if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
             if (favorite) "Remove from favorites" else "Add to favorites",
-            bright = favorite, alt = true, onClick = onClick,
+            on = favorite, onClick = onClick,
         )
     }
 }

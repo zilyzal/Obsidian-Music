@@ -120,9 +120,6 @@ fun SolidBackground(accent: Color, cx: Float, cy: Float, modifier: Modifier = Mo
                 val r = reveal.value
                 drawCircle(to, radius = hypot(size.width, size.height) * r, center = Offset(size.width * cx, size.height * cy))
                 val soft = lerp(to, Color.White, 0.07f)
-                drawCircle(soft, radius = size.width * 0.78f, center = Offset(size.width * 1.05f, size.height * 0.02f))
-                drawCircle(soft, radius = size.width * 0.5f, center = Offset(size.width * -0.1f, size.height * 0.82f))
-                drawCircle(soft, radius = size.width * 0.34f, center = Offset(size.width * 0.9f, size.height * 0.58f), style = androidx.compose.ui.graphics.drawscope.Stroke(size.width * 0.035f))
             }
     )
 }

@@ -45,10 +45,19 @@ private val Sora = FontFamily(
     variable(R.font.sora, FontWeight.Medium),
     variable(R.font.sora, FontWeight.SemiBold),
     variable(R.font.sora, FontWeight.Bold),
+    variable(R.font.sora, FontWeight.ExtraBold),
 )
 
 /** Sora for headers and titles, Manrope for everything you read in a list. */
 object ObsidianType {
+    val Tab = TextStyle(
+        fontFamily = Sora, fontWeight = FontWeight.ExtraBold,
+        fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.04).em,
+    )
+    val Display = TextStyle(
+        fontFamily = Sora, fontWeight = FontWeight.ExtraBold,
+        fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.045).em,
+    )
     val Pill = TextStyle(
         fontFamily = Sora, fontWeight = FontWeight.SemiBold,
         fontSize = 19.sp, lineHeight = 22.sp, letterSpacing = (-0.015).em,
@@ -58,12 +67,12 @@ object ObsidianType {
         fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.02).em,
     )
     val Welcome = TextStyle(
-        fontFamily = Sora, fontWeight = FontWeight.SemiBold,
-        fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.025).em,
+        fontFamily = Sora, fontWeight = FontWeight.ExtraBold,
+        fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.04).em,
     )
     val PlayerTitle = TextStyle(
-        fontFamily = Sora, fontWeight = FontWeight.SemiBold,
-        fontSize = 27.sp, lineHeight = 32.sp, letterSpacing = (-0.02).em,
+        fontFamily = Sora, fontWeight = FontWeight.ExtraBold,
+        fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.04).em,
     )
     val PlayerArtist = TextStyle(
         fontFamily = Manrope, fontWeight = FontWeight.Medium,

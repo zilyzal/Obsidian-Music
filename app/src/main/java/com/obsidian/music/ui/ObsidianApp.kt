@@ -192,34 +192,18 @@ fun ObsidianApp(vm: PlayerViewModel) {
                     )
                 }
 
-                else -> Column(Modifier.fillMaxSize().padding(top = top + 6.dp)) {
+                else -> Column(Modifier.fillMaxSize().padding(top = top)) {
                     TopBar(
-                        view = state.view,
+                        tab = homeTab,
+                        onTab = { homeTab = it },
                         query = state.query,
                         searchOpen = searchOpen,
-                        canShuffle = state.tracks.isNotEmpty(),
-                        onOpenViews = { menuOpen = true },
                         onSearchOpenChange = { open ->
                             searchOpen = open
                             if (!open) { vm.setQuery(""); keyboard?.hide() }
                         },
                         onQueryChange = vm::setQuery,
-                        onShuffle = vm::shufflePlay,
                     )
-                    AnimatedVisibility(
-                        visible = !searchOpen,
-                        enter = fadeIn(tween(200)) + androidx.compose.animation.expandVertically(spring(dampingRatio = 0.7f, stiffness = 400f)),
-                        exit = fadeOut(tween(120)) + androidx.compose.animation.shrinkVertically(tween(160)),
-                    ) {
-                        Box(Modifier.padding(top = 4.dp, bottom = 6.dp)) { TabStrip(homeTab, onSelect = { homeTab = it }) }
-                    }
-                    AnimatedVisibility(
-                        visible = !searchOpen && homeTab == HomeTab.Songs,
-                        enter = fadeIn(tween(200)) + androidx.compose.animation.expandVertically(spring(dampingRatio = 0.7f, stiffness = 400f)),
-                        exit = fadeOut(tween(120)) + androidx.compose.animation.shrinkVertically(tween(160)),
-                    ) {
-                        Box(Modifier.padding(bottom = 6.dp)) { FilterChips(state.view, onSelect = { vm.setView(it) }) }
-                    }
                     Box(Modifier.weight(1f)) {
                         LibraryScreen(
                             library = state.library,
@@ -230,31 +214,19 @@ fun ObsidianApp(vm: PlayerViewModel) {
                             current = current,
                             isPlaying = state.isPlaying,
                             tab = homeTab,
-                            bottomPadding = if (current != null) 96.dp else 0.dp,
+                            bottomPadding = if (current != null) 110.dp else 0.dp,
                             onPlay = { t ->
                                 if (searchOpen) keyboard?.hide()
                                 vm.play(t)
                             },
                             onMenu = { menuTrack = it },
                             onPlayNext = vm::playNext,
+                            onOpenViews = { menuOpen = true },
                             onBrowseLatest = { vm.setView(LibraryView.LATEST) },
                             onPlayList = { list, start, from -> vm.playList(list, start, from) },
                         )
                     }
                 }
-            }
-
-            // The list fades into the page colour before it reaches the mini player.
-            if (onHome && current != null) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(150.dp)
-                        .drawBehind {
-                            drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.6f to skin.bg.copy(alpha = 0.92f), 1f to skin.bg))
-                        }
-                )
             }
 
             // Mini player <-> full player. The cover flies between the two.
@@ -307,9 +279,6 @@ fun ObsidianApp(vm: PlayerViewModel) {
                                 onToggle = vm::togglePlayPause,
                                 onSkipNext = vm::next,
                                 onSkipBack = vm::skipBack,
-                                modifier = Modifier
-                                    .windowInsetsPadding(WindowInsets.navigationBars)
-                                    .padding(bottom = 10.dp),
                                 artModifier = art,
                             )
                         }
