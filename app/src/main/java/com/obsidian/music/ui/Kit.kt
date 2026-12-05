@@ -3,6 +3,8 @@ package com.obsidian.music.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -242,6 +244,32 @@ fun StateCard(
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(20.dp))
             BlockButton(actionLabel, null, Modifier.width(200.dp), onClick = onAction)
+        }
+    }
+}
+
+/** Placeholder rows shown while the library loads. One shared pulse, read while drawing. */
+@Composable
+fun SkeletonList(modifier: Modifier = Modifier) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
+    val pulse = t.animateFloat(
+        0.45f, 1f,
+        androidx.compose.animation.core.infiniteRepeatable(tween(800), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "pulse",
+    )
+    Column(modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
+        repeat(8) { i ->
+            Row(
+                Modifier.fillMaxWidth().height(54.dp).graphicsLayer { alpha = pulse.value * (1f - i * 0.07f) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(54.dp).skinBlock(RoundedCornerShape(18.dp)) { container })
+                Spacer(Modifier.width(14.dp))
+                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.width((150 + (i * 37) % 90).dp).height(14.dp).skinBlock(CircleShape) { container })
+                    Box(Modifier.width((90 + (i * 53) % 70).dp).height(11.dp).skinBlock(CircleShape) { container })
+                }
+            }
         }
     }
 }

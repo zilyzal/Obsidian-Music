@@ -179,9 +179,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                 }
 
                 state.loading && state.library.isEmpty() ->
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = skin.accent, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
-                    }
+                    SkeletonList(Modifier.padding(top = top + 140.dp))
 
                 // Judge the whole library, so an empty Favorites list still shows the home screen.
                 state.library.isEmpty() -> Box(Modifier.fillMaxSize().padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
@@ -238,6 +236,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                                 vm.play(t)
                             },
                             onMenu = { menuTrack = it },
+                            onPlayNext = vm::playNext,
                             onBrowseLatest = { vm.setView(LibraryView.LATEST) },
                             onPlayList = { list, start, from -> vm.playList(list, start, from) },
                         )
