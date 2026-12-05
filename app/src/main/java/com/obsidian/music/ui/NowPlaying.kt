@@ -183,7 +183,7 @@ fun NowPlaying(
                 TrackPager(
                     previous = previous, current = track, next = next,
                     onPrevious = onSkipBack, onNext = onSkipNext,
-                    pageSpacing = 12.dp,
+                    pageSpacing = 0.dp,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 26.dp),
                     parallax = true,
                     modifier = Modifier.fillMaxSize(),

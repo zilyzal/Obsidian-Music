@@ -78,7 +78,7 @@ fun TrackPager(
         val pageModifier = if (!parallax) Modifier else Modifier.graphicsLayer {
             // Neighbours shrink and dim as they move away from the middle.
             val d = kotlin.math.abs(((state.currentPage - page) + state.currentPageOffsetFraction)).coerceIn(0f, 1f)
-            val s = 1f - 0.14f * d
+            val s = 1f - 0.08f * d
             scaleX = s; scaleY = s
             alpha = 1f - 0.5f * d
         }

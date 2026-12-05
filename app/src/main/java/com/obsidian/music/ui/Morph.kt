@@ -44,7 +44,7 @@ class MorphShape(private val n: Float, private val lobes: Int = 9, private val a
 @androidx.compose.runtime.Composable
 fun rememberCoverShape(key: Long): Shape = androidx.compose.runtime.remember(key) {
     when (((key % 3) + 3) % 3) {
-        0L -> MorphShape(2f, 10, 0.05f)
+        0L -> MorphShape(2f, 10, 0.03f)
         1L -> MorphShape(4f)
         else -> MorphShape(2.7f)
     }

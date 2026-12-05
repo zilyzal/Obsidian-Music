@@ -36,7 +36,7 @@ class ShotTest {
     private val teal = Color(0xFF38D6C4)
 
     @Test fun library() = paparazzi.snapshot {
-        ObsidianTheme { ProvideSkin(warm) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalRiseIn provides false) { ObsidianTheme { ProvideSkin(warm) {
             Box(Modifier.fillMaxSize()) {
                 SolidBackground(warm, 0.14f, 0.93f)
                 Column(Modifier.fillMaxSize().padding(top = 28.dp)) {
@@ -51,7 +51,7 @@ class ShotTest {
                     MiniPlayer(tracks[2], tracks[1], tracks[3], true, { 70_000L }, tracks[2].durationMs, {}, {}, {}, {})
                 }
             }
-        } }
+        } } }
     }
 
     @Test fun albums() = paparazzi.snapshot {
