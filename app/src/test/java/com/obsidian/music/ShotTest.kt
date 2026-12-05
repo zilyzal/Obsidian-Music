@@ -42,6 +42,7 @@ class ShotTest {
                 Column(Modifier.fillMaxSize().padding(top = 28.dp)) {
                     TopBar(LibraryView.LATEST, "", false, true, {}, {}, {}, {})
                     Box(Modifier.padding(top = 4.dp, bottom = 6.dp)) { TabStrip(HomeTab.Songs, {}) }
+                    Box(Modifier.padding(bottom = 6.dp)) { FilterChips(LibraryView.LATEST, {}) }
                     Box(Modifier.weight(1f)) {
                         LibraryScreen(tracks, emptySet(), PlayStats(), LibraryView.LATEST, "", tracks[2], true, HomeTab.Songs, 96.dp, {}, {}, {}, { _, _, _ -> })
                     }

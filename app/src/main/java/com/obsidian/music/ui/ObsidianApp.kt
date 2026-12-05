@@ -215,6 +215,13 @@ fun ObsidianApp(vm: PlayerViewModel) {
                     ) {
                         Box(Modifier.padding(top = 4.dp, bottom = 6.dp)) { TabStrip(homeTab, onSelect = { homeTab = it }) }
                     }
+                    AnimatedVisibility(
+                        visible = !searchOpen && homeTab == HomeTab.Songs,
+                        enter = fadeIn(tween(200)) + androidx.compose.animation.expandVertically(spring(dampingRatio = 0.7f, stiffness = 400f)),
+                        exit = fadeOut(tween(120)) + androidx.compose.animation.shrinkVertically(tween(160)),
+                    ) {
+                        Box(Modifier.padding(bottom = 6.dp)) { FilterChips(state.view, onSelect = { vm.setView(it) }) }
+                    }
                     Box(Modifier.weight(1f)) {
                         LibraryScreen(
                             library = state.library,

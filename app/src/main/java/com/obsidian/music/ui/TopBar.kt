@@ -26,6 +26,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Search
@@ -156,15 +160,53 @@ fun TabStrip(tab: HomeTab, onSelect: (HomeTab) -> Unit, modifier: Modifier = Mod
         Row(Modifier.fillMaxWidth().height(48.dp)) {
             tabs.forEach { t ->
                 val selected = t == tab
-                Box(
+                val ink = if (selected) skin.onAccent else Obsidian.TextSecondary
+                Row(
                     Modifier
                         .weight(1f)
                         .height(48.dp)
                         .bouncyClick(0.94f) { onSelect(t) },
-                    contentAlignment = Alignment.Center,
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(t.label, style = ObsidianType.Button, color = if (selected) skin.onAccent else Obsidian.TextSecondary)
+                    Icon(t.icon(), null, tint = ink, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(t.label, style = ObsidianType.Button, color = ink)
                 }
+            }
+        }
+    }
+}
+
+private fun HomeTab.icon() = when (this) {
+    HomeTab.Songs -> Icons.Rounded.MusicNote
+    HomeTab.Albums -> Icons.Rounded.Album
+    HomeTab.Artists -> Icons.Rounded.Person
+}
+
+/** One-tap views for the Songs tab, scrolling sideways. */
+@Composable
+fun FilterChips(view: LibraryView, onSelect: (LibraryView) -> Unit, modifier: Modifier = Modifier) {
+    val skin = LocalSkin.current
+    androidx.compose.foundation.lazy.LazyRow(
+        modifier,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(LibraryView.values().toList(), key = { it.ordinal }) { v ->
+            val on = v == view
+            val ink = if (on) skin.onAccent else Obsidian.TextPrimary
+            Row(
+                Modifier
+                    .height(38.dp)
+                    .bouncyClick(0.92f) { onSelect(v) }
+                    .skinBlock(RoundedCornerShape(19.dp)) { if (on) accent else container }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(v.icon(), null, tint = ink, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(v.label, style = ObsidianType.Caption, color = ink, maxLines = 1)
             }
         }
     }

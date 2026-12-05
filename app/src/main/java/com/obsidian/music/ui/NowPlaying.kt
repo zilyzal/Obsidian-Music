@@ -62,6 +62,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -162,21 +163,38 @@ fun NowPlaying(
 
             // Cover. It shrinks a little while paused and springs back when playing.
             val coverScale by animateFloatAsState(if (isPlaying) 1f else 0.88f, spring(dampingRatio = 0.55f, stiffness = 260f), label = "coverScale")
-            TrackPager(
-                previous = previous, current = track, next = next,
-                onPrevious = onSkipBack, onNext = onSkipNext,
-                pageSpacing = 20.dp,
-                modifier = Modifier
+            Box(
+                Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .graphicsLayer { scaleX = coverScale; scaleY = coverScale },
-            ) { t, offset ->
-                if (t != null) {
-                    Artwork(
-                        t, RoundedCornerShape(40.dp),
-                        Modifier.fillMaxSize().then(if (offset == 0) artModifier else Modifier),
-                        large = true,
-                    )
+            ) {
+                // Two plates tilted behind the cover give it depth.
+                Box(
+                    Modifier.fillMaxSize().padding(horizontal = 26.dp)
+                        .graphicsLayer { rotationZ = -6f; translationY = 6.dp.toPx() }
+                        .skinBlock(RoundedCornerShape(40.dp)) { containerHigh }
+                )
+                Box(
+                    Modifier.fillMaxSize().padding(horizontal = 26.dp)
+                        .graphicsLayer { rotationZ = 5f; translationY = 2.dp.toPx() }
+                        .skinBlock(RoundedCornerShape(40.dp)) { container }
+                )
+                TrackPager(
+                    previous = previous, current = track, next = next,
+                    onPrevious = onSkipBack, onNext = onSkipNext,
+                    pageSpacing = 12.dp,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 26.dp),
+                    parallax = true,
+                    modifier = Modifier.fillMaxSize(),
+                ) { t, offset ->
+                    if (t != null) {
+                        Artwork(
+                            t, RoundedCornerShape(40.dp),
+                            Modifier.fillMaxSize().then(if (offset == 0) artModifier else Modifier),
+                            large = true,
+                        )
+                    }
                 }
             }
 
@@ -196,6 +214,7 @@ fun NowPlaying(
                 Column(Modifier.fillMaxWidth()) {
                     Text(t.title, style = ObsidianType.PlayerTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(t.artist, style = ObsidianType.PlayerArtist, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.album, style = ObsidianType.Caption, color = Obsidian.TextTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 }
             }
 
@@ -206,11 +225,11 @@ fun NowPlaying(
             Spacer(Modifier.height(10.dp))
             // Controls: shuffle, previous, play, next, favourite
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Icons.Rounded.Shuffle, if (shuffle) "Shuffle on" else "Shuffle off", bright = shuffle, alt = true, onClick = onShuffle)
+                RoundButton(Icons.Rounded.Shuffle, if (shuffle) "Shuffle on" else "Shuffle off", bright = shuffle, onClick = onShuffle)
                 RoundButton(Icons.Rounded.SkipPrevious, "Previous", size = 56.dp, onClick = onPrevious)
                 PlayButton(isPlaying, onToggle)
                 RoundButton(Icons.Rounded.SkipNext, "Next", size = 56.dp, onClick = onNext)
-                RoundButton(if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (favorite) "Remove from favorites" else "Add to favorites", bright = favorite, alt = true, onClick = onFavorite)
+                StarButton(favorite, onFavorite)
             }
 
             Spacer(Modifier.weight(0.35f))
@@ -272,9 +291,21 @@ private fun PlayButton(isPlaying: Boolean, onToggle: () -> Unit) {
     // Circle while paused, scalloped cookie while playing.
     val n by animateFloatAsState(if (isPlaying) 2.7f else 2f, spring(dampingRatio = 0.5f, stiffness = 300f), label = "playN")
     val amp by animateFloatAsState(if (isPlaying) 0.05f else 0f, spring(dampingRatio = 0.5f, stiffness = 300f), label = "playAmp")
+    // A ring expands from the button each time it is toggled.
+    val ring = remember { Animatable(1f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(isPlaying) {
+        if (first) { first = false; return@LaunchedEffect }
+        ring.snapTo(0f)
+        ring.animateTo(1f, tween(600))
+    }
     Box(
         Modifier
             .size(88.dp)
+            .drawBehind {
+                val r = ring.value
+                if (r < 1f) drawCircle(skin.accent.copy(alpha = 1f - r), radius = size.minDimension / 2f * (1f + r * 0.55f), style = Stroke(4.dp.toPx() * (1f - r)))
+            }
             .bouncyClick(0.9f, onToggle)
             .skinBlock(MorphShape(n, 10, amp)) { accent },
         contentAlignment = Alignment.Center,
@@ -373,5 +404,35 @@ private fun SeekBar(isPlaying: Boolean, positionProvider: () -> Long, durationMs
         path.lineTo(x, cy)
         drawPath(path, skin.accent, style = Stroke(h, cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawCircle(Color.White, radius = (9f + 6f * grow).dp.toPx(), center = Offset(x, cy))
+    }
+}
+
+/** Favourite star: pops and sends out a ring when it turns on. */
+@Composable
+private fun StarButton(favorite: Boolean, onClick: () -> Unit) {
+    val skin = LocalSkin.current
+    val burst = remember { Animatable(1f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(favorite) {
+        if (first) { first = false; return@LaunchedEffect }
+        if (favorite) { burst.snapTo(0f); burst.animateTo(1f, tween(600)) }
+    }
+    Box(
+        Modifier
+            .size(44.dp)
+            .drawBehind {
+                val b = burst.value
+                if (b < 1f) drawCircle(skin.accent2.copy(alpha = 1f - b), radius = size.minDimension / 2f * (1f + b * 1.1f), style = Stroke(3.dp.toPx() * (1f - b)))
+            }
+            .graphicsLayer {
+                val pop = 1f + 0.3f * sin(burst.value * PI.toFloat())
+                scaleX = pop; scaleY = pop
+            },
+    ) {
+        RoundButton(
+            if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+            if (favorite) "Remove from favorites" else "Add to favorites",
+            bright = favorite, alt = true, onClick = onClick,
+        )
     }
 }

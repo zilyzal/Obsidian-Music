@@ -1,6 +1,7 @@
 package com.obsidian.music.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -12,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.obsidian.music.data.Track
@@ -33,6 +35,7 @@ fun TrackPager(
     modifier: Modifier = Modifier,
     pageSpacing: Dp = 0.dp,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    parallax: Boolean = false,
     content: @Composable (track: Track?, offset: Int) -> Unit,
 ) {
     val state = rememberPagerState(initialPage = 1) { 3 }
@@ -72,10 +75,19 @@ fun TrackPager(
         key = { it },
         beyondViewportPageCount = 1,
     ) { page ->
-        when (page) {
-            0 -> content(previous, -1)
-            1 -> content(current, 0)
-            else -> content(next, 1)
+        val pageModifier = if (!parallax) Modifier else Modifier.graphicsLayer {
+            // Neighbours shrink and dim as they move away from the middle.
+            val d = kotlin.math.abs(state.getOffsetFractionForPage(page)).coerceIn(0f, 1f)
+            val s = 1f - 0.14f * d
+            scaleX = s; scaleY = s
+            alpha = 1f - 0.5f * d
+        }
+        Box(pageModifier) {
+            when (page) {
+                0 -> content(previous, -1)
+                1 -> content(current, 0)
+                else -> content(next, 1)
+            }
         }
     }
 }
