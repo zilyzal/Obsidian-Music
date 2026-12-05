@@ -1,0 +1,246 @@
+package com.obsidian.music.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * A flat colour block. The colour is read while drawing, so a song change repaints the block
+ * without recomposing whatever is inside it.
+ */
+@Composable
+fun Modifier.skinBlock(shape: Shape, color: Skin.() -> Color): Modifier {
+    val skin = LocalSkin.current
+    return drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), skin.color()) }
+}
+
+/** Round icon button. [bright] paints it in the accent block, otherwise a raised container. */
+@Composable
+fun RoundButton(
+    icon: ImageVector,
+    description: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    bright: Boolean = false,
+    alt: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val skin = LocalSkin.current
+    Box(
+        modifier
+            .size(size)
+            .bouncyClick(0.86f, onClick)
+            .skinBlock(CircleShape) { if (bright) (if (alt) accent2 else accent) else containerHigh },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon, description,
+            tint = if (bright) skin.onAccent else Obsidian.TextPrimary,
+            modifier = Modifier.size(size * 0.5f),
+        )
+    }
+}
+
+/** Wide button: bright (accent) or raised. */
+@Composable
+fun BlockButton(
+    label: String,
+    icon: ImageVector?,
+    modifier: Modifier = Modifier,
+    bright: Boolean = true,
+    alt: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val skin = LocalSkin.current
+    val ink = if (bright) skin.onAccent else Obsidian.TextPrimary
+    Row(
+        modifier
+            .height(54.dp)
+            .bouncyClick(0.95f, onClick)
+            .skinBlock(RoundedCornerShape(27.dp)) { if (bright) (if (alt) accent2 else accent) else containerHigh },
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, tint = ink, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(label, style = ObsidianType.ButtonLarge, color = ink)
+    }
+}
+
+/** Play/pause glyph that pops between its two shapes. */
+@Composable
+fun PlayPauseIcon(isPlaying: Boolean, modifier: Modifier = Modifier, size: Dp = 32.dp, tint: Color = Obsidian.TextPrimary) {
+    AnimatedContent(
+        targetState = isPlaying,
+        modifier = modifier,
+        transitionSpec = {
+            (fadeIn(tween(120)) + scaleIn(spring(dampingRatio = 0.5f, stiffness = 520f), initialScale = 0.3f)) togetherWith
+                (fadeOut(tween(80)) + scaleOut(tween(100), targetScale = 0.3f))
+        },
+        label = "playPause",
+    ) { playing ->
+        Icon(
+            if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            contentDescription = if (playing) "Pause" else "Play",
+            tint = tint,
+            modifier = Modifier.size(size),
+        )
+    }
+}
+
+/** A modal bottom sheet on a solid block: dim scrim, springs up, closes on scrim tap or back. */
+@Composable
+fun BottomSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    title: String,
+    subtitle: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BackHandler(enabled = visible, onBack = onDismiss)
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(visible, enter = fadeIn(tween(160)), exit = fadeOut(tween(140))) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Obsidian.Scrim.copy(alpha = 0.6f))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+            )
+        }
+        AnimatedVisibility(
+            visible,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = 380f)) { it },
+            exit = slideOutVertically(tween(200)) { it },
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .skinBlock(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)) { container }
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 12.dp, bottom = 18.dp),
+            ) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .size(width = 38.dp, height = 5.dp)
+                        .background(Color.White.copy(alpha = 0.25f), CircleShape)
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(title, style = ObsidianType.CardTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) {
+                    Text(subtitle, style = ObsidianType.Caption, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.height(14.dp))
+                content()
+            }
+        }
+    }
+}
+
+/** One tappable row inside a sheet. */
+@Composable
+fun SheetRow(
+    label: String,
+    icon: ImageVector?,
+    selected: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val skin = LocalSkin.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .bouncyClick(0.97f, onClick)
+            .skinBlock(RoundedCornerShape(20.dp)) { if (selected) accent else containerHigh }
+            .padding(horizontal = 16.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val ink = if (selected) skin.onAccent else Obsidian.TextPrimary
+        if (icon != null) {
+            Icon(icon, null, tint = ink, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(14.dp))
+        }
+        Text(label, style = ObsidianType.RowTitle, color = ink)
+    }
+}
+
+/** Centered empty or error state. */
+@Composable
+fun StateCard(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxWidth().riseIn(0, 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(76.dp).skinBlock(MorphShape(2.7f, 10, 0.05f)) { accent },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, tint = LocalSkin.current.onAccent, modifier = Modifier.size(36.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(title, style = ObsidianType.CardTitle, color = Obsidian.TextPrimary)
+        Spacer(Modifier.height(6.dp))
+        Text(body, style = ObsidianType.BodySmall, color = Obsidian.TextSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(20.dp))
+            BlockButton(actionLabel, null, Modifier.width(200.dp), onClick = onAction)
+        }
+    }
+}

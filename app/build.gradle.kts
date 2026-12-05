@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    id("app.cash.paparazzi") version "2.0.0-alpha05.1"
 }
 
 kotlin {
@@ -18,8 +19,8 @@ android {
         applicationId = "com.obsidian.music"
         minSdk = 36
         targetSdk = 36
-        versionCode = 23
-        versionName = "5.0.0"
+        versionCode = 24
+        versionName = "6.0.0"
     }
 
     // A fixed key (written from a repository secret by CI) so every release installs over the last.
@@ -79,5 +80,5 @@ dependencies {
     implementation(libs.androidx.palette)
     implementation(libs.androidx.profileinstaller)
 
-    // Real liquid-glass refraction, blur and vibrancy for the floating controls.
+    testImplementation("junit:junit:4.13.2")
 }

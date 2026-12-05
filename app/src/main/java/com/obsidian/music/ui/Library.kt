@@ -1,0 +1,281 @@
+package com.obsidian.music.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.obsidian.music.data.LibraryView
+import com.obsidian.music.data.PlayStats
+import com.obsidian.music.data.Track
+import com.obsidian.music.data.arranged
+import com.obsidian.music.data.matching
+
+enum class HomeTab(val label: String) { Songs("Songs"), Albums("Albums"), Artists("Artists") }
+
+private data class AlbumItem(val key: Long, val name: String, val artist: String, val cover: Track, val tracks: List<Track>)
+private data class ArtistItem(val name: String, val cover: Track, val tracks: List<Track>)
+private data class Page(val tab: HomeTab, val view: LibraryView, val album: Long?, val artist: String?)
+
+/** The three library tabs plus album and artist detail. Plain lazy lists: nothing here animates per row. */
+@Composable
+fun LibraryScreen(
+    library: List<Track>,
+    favorites: Set<Long>,
+    stats: PlayStats,
+    view: LibraryView,
+    query: String,
+    current: Track?,
+    isPlaying: Boolean,
+    tab: HomeTab,
+    bottomPadding: Dp,
+    onPlay: (Track) -> Unit,
+    onMenu: (Track) -> Unit,
+    onBrowseLatest: () -> Unit,
+    onPlayList: (List<Track>, Track, String) -> Unit,
+) {
+    var openAlbum by rememberSaveable { mutableStateOf<Long?>(null) }
+    var openArtist by rememberSaveable { mutableStateOf<String?>(null) }
+    val searching = query.isNotBlank()
+    val inDetailNow = openAlbum != null || openArtist != null
+    BackHandler(enabled = inDetailNow && !searching) { openAlbum = null; openArtist = null }
+    androidx.compose.runtime.LaunchedEffect(tab) { openAlbum = null; openArtist = null }
+
+    val albums = remember(library) {
+        library.groupBy { it.albumId }.map { (id, list) ->
+            val artists = list.map { it.artist }.distinct()
+            AlbumItem(id, list.first().album, if (artists.size == 1) artists.first() else "Various artists", list.first(), list.sortedBy { it.dateAddedSec })
+        }
+    }
+    val artists = remember(library) {
+        library.groupBy { it.artist }.map { (name, list) -> ArtistItem(name, list.first(), list) }.sortedBy { it.name.lowercase() }
+    }
+    val page = Page(if (searching) HomeTab.Songs else tab, view, if (searching) null else openAlbum, if (searching) null else openArtist)
+
+    AnimatedContent(
+        targetState = page,
+        modifier = Modifier.fillMaxHeight(),
+        transitionSpec = {
+            val forward = targetState.tab.ordinal >= initialState.tab.ordinal
+            (fadeIn(tween(220, delayMillis = 40)) + slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = 420f)) { if (forward) it / 8 else -it / 8 }) togetherWith
+                (fadeOut(tween(110)) + slideOutHorizontally(tween(160)) { if (forward) -it / 12 else it / 12 })
+        },
+        label = "libraryPage",
+    ) { p ->
+        val album = p.album?.let { id -> albums.firstOrNull { it.key == id } }
+        val artist = p.artist?.let { n -> artists.firstOrNull { it.name == n } }
+        val detail = album ?: artist
+        val songs = remember(library, favorites, stats, p, query) {
+            when {
+                album != null -> album.tracks
+                artist != null -> artist.tracks
+                p.tab == HomeTab.Songs -> library.arranged(p.view, favorites, stats).matching(query)
+                else -> emptyList()
+            }
+        }
+        val from = album?.name ?: artist?.name ?: p.view.label
+        val pad = PaddingValues(top = 8.dp, bottom = bottomPadding + 16.dp)
+
+        when {
+            p.tab == HomeTab.Albums && detail == null -> LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding + 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                items(albums, key = { it.key }, contentType = { "album" }) { a -> AlbumCard(a) { openAlbum = a.key } }
+            }
+
+            p.tab == HomeTab.Artists && detail == null -> LazyColumn(contentPadding = pad) {
+                itemsIndexed(artists, key = { _, a -> a.name }, contentType = { _, _ -> "artist" }) { _, a -> ArtistRow(a) { openArtist = a.name } }
+            }
+
+            else -> LazyColumn(contentPadding = pad) {
+                if (detail != null) item(key = "header", contentType = "header") {
+                    val title = album?.name ?: artist!!.name
+                    val sub = if (album != null) "${album.artist} · ${songs.size} songs" else "${songs.size} songs"
+                    val cover = album?.cover ?: artist!!.cover
+                    DetailHeader(title, sub, cover) { openAlbum = null; openArtist = null }
+                }
+                if (songs.isNotEmpty() && !searching) item(key = "actions", contentType = "actions") {
+                    Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BlockButton("Play", Icons.Rounded.PlayArrow, Modifier.weight(1f)) { onPlayList(songs, songs.first(), from) }
+                        BlockButton("Shuffle", Icons.Rounded.Shuffle, Modifier.weight(1f), alt = true) {
+                            val mixed = songs.shuffled(); onPlayList(mixed, mixed.first(), from)
+                        }
+                    }
+                }
+                if (songs.isEmpty()) item(key = "empty", contentType = "empty") {
+                    val (icon, ttl, body) = when {
+                        searching -> Triple(Icons.Rounded.SearchOff, "No matches", "Nothing in ${p.view.label} matches “${query.trim()}”.")
+                        p.view == LibraryView.FAVORITES -> Triple(Icons.Rounded.Star, "Nothing starred yet", "Open a song's player and tap the star to keep it here.")
+                        p.view == LibraryView.RECENT || p.view == LibraryView.MOST_PLAYED -> Triple(Icons.Rounded.PlayCircle, "Nothing played yet", "Songs you listen to show up here.")
+                        else -> Triple(Icons.Rounded.MusicNote, "No songs", "There is nothing in this view.")
+                    }
+                    StateCard(icon, ttl, body, if (searching) null else "Browse Latest", if (searching) null else onBrowseLatest, Modifier.padding(horizontal = 32.dp).padding(top = 40.dp))
+                }
+                itemsIndexed(songs, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { _, track ->
+                    val isCurrent = track.id == current?.id
+                    SongRow(
+                        track, isCurrent, isPlaying && isCurrent,
+                        onClick = { if (detail != null) onPlayList(songs, track, from) else onPlay(track) },
+                        onLongClick = { onMenu(track) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailHeader(title: String, subtitle: String, cover: Track, onBack: () -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Artwork(cover, RoundedCornerShape(32.dp), Modifier.size(132.dp))
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = ObsidianType.Welcome, color = Obsidian.TextPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val skin = LocalSkin.current
+    val haptics = LocalHapticFeedback.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val shape = RoundedCornerShape(26.dp)
+    Row(
+        Modifier
+            .padding(horizontal = 10.dp)
+            .fillMaxWidth()
+            .height(70.dp)
+            .graphicsLayer { val s = if (pressed) 0.97f else 1f; scaleX = s; scaleY = s }
+            .then(if (isCurrent) Modifier.skinBlock(shape) { accent } else Modifier)
+            .combinedClickable(
+                interactionSource = source, indication = null,
+                onClick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onClick() },
+                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() },
+            )
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Artwork(track, RoundedCornerShape(18.dp), Modifier.size(54.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(track.title, style = ObsidianType.RowTitle, color = if (isCurrent) skin.onAccent else Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, style = ObsidianType.RowSub, color = if (isCurrent) skin.onAccent.copy(alpha = 0.7f) else Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        if (isCurrent) Equalizer(isPlaying, skin.onAccent)
+        else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
+        Spacer(Modifier.width(6.dp))
+    }
+}
+
+@Composable
+private fun AlbumCard(album: AlbumItem, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().bouncyClick(0.95f, onClick)) {
+        Artwork(album.cover, RoundedCornerShape(30.dp), Modifier.fillMaxWidth().aspectRatio(1f))
+        Text(album.name, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+        Text(album.artist, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+@Composable
+private fun ArtistRow(artist: ArtistItem, onClick: () -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(70.dp).bouncyClick(0.97f, onClick).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Artwork(artist.cover, CircleShape, Modifier.size(54.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(artist.name, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${artist.tracks.size} songs", style = ObsidianType.RowSub, color = Obsidian.TextSecondary)
+        }
+    }
+}
+
+@Composable
+private fun Equalizer(playing: Boolean, color: Color) {
+    val transition = if (playing) rememberInfiniteTransition(label = "eq") else null
+    Row(Modifier.height(18.dp).width(20.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+        listOf(420, 560, 340).forEachIndexed { i, ms ->
+            val h = transition?.animateFloat(0.25f, 1f, infiniteRepeatable(tween(ms, easing = LinearEasing), RepeatMode.Reverse), label = "bar$i")
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .graphicsLayer { scaleY = h?.value ?: 0.35f; transformOrigin = TransformOrigin(0.5f, 1f) }
+                    .background(color, RoundedCornerShape(2.dp))
+            )
+        }
+    }
+}
