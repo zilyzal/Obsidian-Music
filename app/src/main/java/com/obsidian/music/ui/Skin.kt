@@ -43,9 +43,9 @@ fun skinFor(source: Color): SkinColors {
     val h = hsv[0]
     val s = hsv[1].coerceIn(0.5f, 1f)
     return SkinColors(
-        bg = hsv(h, s * 0.92f, 0.30f),
-        container = hsv(h, s * 0.82f, 0.42f),
-        containerHigh = hsv(h, s * 0.74f, 0.53f),
+        bg = hsv(h, s * 0.92f, 0.33f),
+        container = hsv(h, s * 0.82f, 0.45f),
+        containerHigh = hsv(h, s * 0.74f, 0.56f),
         accent = hsv(h, s * 0.55f, 1f),
         // A second bright colour, a third of the way round the wheel, for favourites and toggles.
         accent2 = hsv((h + 55f) % 360f, 0.62f, 1f),
