@@ -44,7 +44,7 @@ internal fun LibraryView.icon(): ImageVector = when (this) {
 @Composable
 fun ViewSheet(visible: Boolean, selected: LibraryView, onSelect: (LibraryView) -> Unit, onDismiss: () -> Unit) {
     BottomSheet(visible, onDismiss, title = "Songs view", subtitle = "Choose how your songs are arranged") {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
             LibraryView.values().forEach { v -> SheetRow(v.label, v.icon(), selected = v == selected) { onSelect(v) } }
         }
     }
@@ -74,7 +74,7 @@ fun TrackSheet(
                 block(t)
                 onDismiss()
             }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column {
                 SheetRow("Play next", Icons.Rounded.PlaylistPlay) { act(onPlayNext) }
                 SheetRow("Add to queue", Icons.Rounded.PlaylistAdd) { act(onQueueEnd) }
                 SheetRow(if (shownFav) "Remove from favorites" else "Add to favorites", if (shownFav) Icons.Rounded.Star else Icons.Rounded.StarBorder) { act(onFavorite) }

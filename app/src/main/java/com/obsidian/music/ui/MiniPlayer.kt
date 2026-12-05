@@ -7,6 +7,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,11 +52,12 @@ fun MiniPlayer(
     artModifier: Modifier = Modifier,
 ) {
     val skin = LocalSkin.current
-    val shape = RoundedCornerShape(30.dp)
+    // An edge-to-edge bar docked to the bottom; its colour runs behind the navigation bar.
     Box(
         modifier
-            .padding(horizontal = 12.dp)
             .fillMaxWidth()
+            .skinBlock(androidx.compose.ui.graphics.RectangleShape) { accent }
+            .windowInsetsPadding(WindowInsets.navigationBars)
             .height(68.dp)
             .pointerInput(Unit) {
                 var dy = 0f
@@ -63,12 +67,10 @@ fun MiniPlayer(
                     onDragEnd = { if (dy < -36.dp.toPx()) onOpen() },
                 )
             }
-            .clip(shape)
-            .skinBlock(shape) { accent }
             .drawBehind {
                 val frac = (positionProvider().toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-                val h = 4.dp.toPx()
-                drawRect(skin.onAccent.copy(alpha = 0.28f), Offset(0f, size.height - h), Size(size.width * frac, h))
+                val h = 3.dp.toPx()
+                drawRect(skin.onAccent.copy(alpha = 0.3f), Offset(0f, 0f), Size(size.width * frac, h))
             },
     ) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -80,13 +82,13 @@ fun MiniPlayer(
                     .fillMaxSize()
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onOpen),
             ) { t, offset ->
-                Row(Modifier.fillMaxSize().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxSize().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (t != null) {
                         Artwork(
-                            t, rememberCoverShape(t.id),
-                            Modifier.size(52.dp).then(if (offset == 0) artModifier else Modifier),
+                            t, RoundedCornerShape(10.dp),
+                            Modifier.size(46.dp).then(if (offset == 0) artModifier else Modifier),
                         )
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(t.title, style = ObsidianType.MiniTitle, color = skin.onAccent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(t.artist, style = ObsidianType.MiniSub, color = skin.onAccent.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -96,10 +98,10 @@ fun MiniPlayer(
             }
             Box(
                 Modifier
-                    .padding(end = 10.dp)
-                    .size(48.dp)
-                    .bouncyClick(0.86f, onToggle)
-                    .skinBlock(CircleShape) { onAccent },
+                    .padding(end = 16.dp)
+                    .size(46.dp)
+                    .bouncyClick(0.88f, onToggle)
+                    .skinBlock(RoundedCornerShape(15.dp)) { onAccent },
                 contentAlignment = Alignment.Center,
             ) {
                 PlayPauseIcon(isPlaying, size = 26.dp, tint = skin.accent)

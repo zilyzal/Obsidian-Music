@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -76,18 +77,36 @@ fun RoundButton(
     onClick: () -> Unit,
 ) {
     val skin = LocalSkin.current
+    // Round button on a dark scrim, for use over cover art.
     Box(
         modifier
             .size(size)
             .bouncyClick(0.86f, onClick)
-            .skinBlock(CircleShape) { if (bright) (if (alt) accent2 else accent) else containerHigh },
+            .skinBlock(CircleShape) { if (bright) (if (alt) accent2 else accent) else Color.Black.copy(alpha = 0.38f) },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon, description,
-            tint = if (bright) skin.onAccent else Obsidian.TextPrimary,
+            tint = if (bright) skin.onAccent else Color.White,
             modifier = Modifier.size(size * 0.5f),
         )
+    }
+}
+
+/** A bare icon: no container. [on] tints it with the accent. */
+@Composable
+fun IconAction(
+    icon: ImageVector,
+    description: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
+    iconSize: Dp = 26.dp,
+    on: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val skin = LocalSkin.current
+    Box(modifier.size(size).bouncyClick(0.82f, onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, description, tint = if (on) skin.accent else Obsidian.TextPrimary, modifier = Modifier.size(iconSize))
     }
 }
 
@@ -106,9 +125,9 @@ fun BlockButton(
     val ink = if (bright) skin.onAccent else skin.accent
     Row(
         modifier
-            .height(54.dp)
-            .bouncyClick(0.95f, onClick)
-            .skinBlock(RoundedCornerShape(27.dp)) { if (bright) (if (alt) accent2 else accent) else containerHigh },
+            .height(52.dp)
+            .bouncyClick(0.96f, onClick)
+            .skinBlock(RoundedCornerShape(14.dp)) { if (bright) (if (alt) accent2 else accent) else containerHigh },
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -169,7 +188,7 @@ fun BottomSheet(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .skinBlock(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)) { container }
+                    .skinBlock(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) { container }
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(horizontal = 20.dp)
@@ -193,7 +212,7 @@ fun BottomSheet(
     }
 }
 
-/** One tappable row inside a sheet. */
+/** One tappable row inside a sheet: plain, with the accent and a check mark when selected. */
 @Composable
 fun SheetRow(
     label: String,
@@ -203,20 +222,20 @@ fun SheetRow(
     onClick: () -> Unit,
 ) {
     val skin = LocalSkin.current
+    val ink = if (selected) skin.accent else Obsidian.TextPrimary
     Row(
         modifier
             .fillMaxWidth()
-            .bouncyClick(0.97f, onClick)
-            .skinBlock(RoundedCornerShape(20.dp)) { if (selected) accent else containerHigh }
-            .padding(horizontal = 16.dp, vertical = 15.dp),
+            .bouncyClick(0.98f, onClick)
+            .padding(horizontal = 4.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val ink = if (selected) skin.onAccent else Obsidian.TextPrimary
         if (icon != null) {
-            Icon(icon, null, tint = ink, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(14.dp))
+            Icon(icon, null, tint = ink, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(16.dp))
         }
-        Text(label, style = ObsidianType.RowTitle, color = ink)
+        Text(label, style = ObsidianType.RowTitle, color = ink, modifier = Modifier.weight(1f))
+        if (selected) Icon(androidx.compose.material.icons.Icons.Rounded.Check, null, tint = skin.accent, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -232,7 +251,7 @@ fun StateCard(
 ) {
     Column(modifier.fillMaxWidth().riseIn(0, 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(76.dp).skinBlock(MorphShape(2.7f, 10, 0.05f)) { accent },
+            Modifier.size(76.dp).skinBlock(RoundedCornerShape(22.dp)) { accent },
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, null, tint = LocalSkin.current.onAccent, modifier = Modifier.size(36.dp))
