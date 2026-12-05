@@ -49,6 +49,9 @@ import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +94,7 @@ fun LibraryScreen(
     bottomPadding: Dp,
     onPlay: (Track) -> Unit,
     onMenu: (Track) -> Unit,
+    onPlayNext: (Track) -> Unit,
     onBrowseLatest: () -> Unit,
     onPlayList: (List<Track>, Track, String) -> Unit,
 ) {
@@ -152,7 +156,18 @@ fun LibraryScreen(
                 itemsIndexed(artists, key = { _, a -> a.name }, contentType = { _, _ -> "artist" }) { _, a -> ArtistRow(a) { openArtist = a.name } }
             }
 
-            else -> LazyColumn(contentPadding = pad) {
+            else -> {
+            val az = p.view == LibraryView.AZ && detail == null && !searching && p.tab == HomeTab.Songs
+            val entries: List<Any> = remember(songs, az) {
+                if (!az) songs else buildList {
+                    var last: Char? = null
+                    songs.forEach { t -> val c = letterOf(t); if (c != last) { last = c; add(c) }; add(t) }
+                }
+            }
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val lead = (if (detail != null) 1 else 0) + (if (songs.isNotEmpty() && !searching) 1 else 0)
+            Box(Modifier.fillMaxSize()) {
+            LazyColumn(state = listState, contentPadding = pad) {
                 if (detail != null) item(key = "header", contentType = "header") {
                     val title = album?.name ?: artist!!.name
                     val sub = if (album != null) "${album.artist} · ${songs.size} songs" else "${songs.size} songs"
@@ -184,14 +199,29 @@ fun LibraryScreen(
                     }
                     StateCard(icon, ttl, body, if (searching) null else "Browse Latest", if (searching) null else onBrowseLatest, Modifier.padding(horizontal = 32.dp).padding(top = 40.dp))
                 }
-                itemsIndexed(songs, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
-                    val isCurrent = track.id == current?.id
-                    SongRow(
-                        track, isCurrent, isPlaying && isCurrent, index,
-                        onClick = { if (detail != null) onPlayList(songs, track, from) else onPlay(track) },
-                        onLongClick = { onMenu(track) },
-                    )
+                itemsIndexed(entries, key = { _, e -> if (e is Char) "h$e" else (e as Track).id }, contentType = { _, e -> if (e is Char) "letter" else "track" }) { index, e ->
+                    if (e is Char) {
+                        Text(e.toString(), style = ObsidianType.Pill, color = LocalSkin.current.accent, modifier = Modifier.padding(start = 26.dp, top = 12.dp, bottom = 2.dp))
+                    } else {
+                        val track = e as Track
+                        val isCurrent = track.id == current?.id
+                        SongRow(
+                            track, isCurrent, isPlaying && isCurrent, index,
+                            onClick = { if (detail != null) onPlayList(songs, track, from) else onPlay(track) },
+                            onLongClick = { onMenu(track) },
+                            onSwipeNext = { onPlayNext(track) },
+                        )
+                    }
                 }
+            }
+            if (az) {
+                val letters = remember(entries) { entries.filterIsInstance<Char>() }
+                LetterScroller(letters, Modifier.align(Alignment.CenterEnd).padding(end = 2.dp)) { letter ->
+                    val i = entries.indexOf(letter)
+                    if (i >= 0) listState.requestScrollToItem(lead + i)
+                }
+            }
+            }
             }
         }
     }
@@ -215,15 +245,41 @@ private fun DetailHeader(title: String, subtitle: String, cover: Track, onBack: 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, index: Int, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, index: Int, onClick: () -> Unit, onLongClick: () -> Unit, onSwipeNext: () -> Unit) {
     val skin = LocalSkin.current
     val haptics = LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val shape = RoundedCornerShape(26.dp)
+    val swipe = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        confirmValueChange = { v ->
+            if (v == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                onSwipeNext()
+            }
+            false
+        },
+    )
+    androidx.compose.material3.SwipeToDismissBox(
+        state = swipe,
+        enableDismissFromEndToStart = false,
+        modifier = Modifier.padding(horizontal = 10.dp).fillMaxWidth(),
+        backgroundContent = {
+            if (swipe.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd) {
+                Row(
+                    Modifier.fillMaxSize().skinBlock(shape) { accent2 }.padding(start = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Icon(Icons.Rounded.PlaylistPlay, null, tint = skin.onAccent, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Play next", style = ObsidianType.Button, color = skin.onAccent)
+                }
+            }
+        },
+    ) {
     Row(
         Modifier
-            .padding(horizontal = 10.dp)
+            .padding(horizontal = 0.dp)
             .fillMaxWidth()
             .height(70.dp)
             .then(if (index < 10) Modifier.riseIn(index, 28.dp) else Modifier)
@@ -247,6 +303,7 @@ private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, index:
         if (isCurrent) Equalizer(isPlaying, skin.onAccent)
         else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
         Spacer(Modifier.width(6.dp))
+    }
     }
 }
 
@@ -287,6 +344,48 @@ private fun Equalizer(playing: Boolean, color: Color) {
                     .graphicsLayer { scaleY = h?.value ?: 0.35f; transformOrigin = TransformOrigin(0.5f, 1f) }
                     .background(color, RoundedCornerShape(2.dp))
             )
+        }
+    }
+}
+
+private fun letterOf(t: Track): Char = t.title.trim().firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() } ?: '#'
+
+/** A–Z strip on the right edge: drag or tap to jump. */
+@Composable
+private fun LetterScroller(letters: List<Char>, modifier: Modifier, onPick: (Char) -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    var active by remember { mutableStateOf<Char?>(null) }
+    val skin = LocalSkin.current
+    Column(
+        modifier
+            .width(26.dp)
+            .skinBlock(RoundedCornerShape(13.dp)) { container }
+            .pointerInput(letters) {
+                fun pick(y: Float) {
+                    if (letters.isEmpty()) return
+                    val c = letters[((y / size.height) * letters.size).toInt().coerceIn(0, letters.size - 1)]
+                    if (c != active) { active = c; haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick); onPick(c) }
+                }
+                androidx.compose.foundation.gestures.detectTapGestures(onPress = { o -> pick(o.y); tryAwaitRelease(); active = null })
+            }
+            .pointerInput(letters) {
+                fun pick(y: Float) {
+                    if (letters.isEmpty()) return
+                    val c = letters[((y / size.height) * letters.size).toInt().coerceIn(0, letters.size - 1)]
+                    if (c != active) { active = c; haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick); onPick(c) }
+                }
+                androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                    onDragStart = { pick(it.y) },
+                    onDragEnd = { active = null },
+                    onDragCancel = { active = null },
+                    onVerticalDrag = { c, _ -> pick(c.position.y) },
+                )
+            }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        letters.forEach { l ->
+            Text(l.toString(), style = ObsidianType.Caption, color = if (l == active) skin.accent else Obsidian.TextSecondary, modifier = Modifier.padding(vertical = 1.dp))
         }
     }
 }

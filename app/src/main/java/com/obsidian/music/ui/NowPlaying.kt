@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.obsidian.music.ui
 
@@ -51,6 +51,10 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -212,7 +216,7 @@ fun NowPlaying(
                 label = "titles",
             ) { t ->
                 Column(Modifier.fillMaxWidth()) {
-                    Text(t.title, style = ObsidianType.PlayerTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(t.title, style = ObsidianType.PlayerTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee(initialDelayMillis = 1500, velocity = 30.dp))
                     Text(t.artist, style = ObsidianType.PlayerArtist, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(t.album, style = ObsidianType.Caption, color = Obsidian.TextTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 }
@@ -362,10 +366,24 @@ private fun SeekBar(isPlaying: Boolean, positionProvider: () -> Long, durationMs
     }
     var lastTick by remember { mutableIntStateOf(-1) }
 
+    var widthPx by remember { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxWidth().height(40.dp).onSizeChanged { widthPx = it.width }) {
+    drag?.let { f ->
+        Text(
+            formatTime((f * dur).toLong()),
+            style = ObsidianType.Caption,
+            color = skin.onAccent,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .offset { IntOffset((widthPx * f - 26.dp.toPx()).toInt().coerceIn(0, (widthPx - 52.dp.toPx()).toInt().coerceAtLeast(0)), -38.dp.toPx().toInt()) }
+                .width(52.dp)
+                .skinBlock(RoundedCornerShape(14.dp)) { accent }
+                .padding(vertical = 5.dp),
+        )
+    }
     Canvas(
         Modifier
-            .fillMaxWidth()
-            .height(40.dp)
+            .fillMaxSize()
             .pointerInput(dur) { detectTapGestures { o -> onSeek((o.x / size.width * dur).toLong().coerceIn(0L, dur)) } }
             .pointerInput(dur) {
                 detectHorizontalDragGestures(
@@ -404,6 +422,7 @@ private fun SeekBar(isPlaying: Boolean, positionProvider: () -> Long, durationMs
         path.lineTo(x, cy)
         drawPath(path, skin.accent, style = Stroke(h, cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawCircle(Color.White, radius = (9f + 6f * grow).dp.toPx(), center = Offset(x, cy))
+    }
     }
 }
 

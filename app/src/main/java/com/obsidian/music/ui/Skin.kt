@@ -42,10 +42,16 @@ fun skinFor(source: Color): SkinColors {
     android.graphics.Color.colorToHSV(source.toArgb(), hsv)
     val h = hsv[0]
     val s = hsv[1].coerceIn(0.5f, 1f)
+    // Warm hues (red through yellow) look darker and muddier than blues at the same value, so
+    // they get less saturation and more brightness.
+    val d = kotlin.math.abs(h - 40f).let { minOf(it, 360f - it) }
+    val warm = (1f - d / 55f).coerceIn(0f, 1f)
+    val ws = 1f - 0.28f * warm
+    val wv = 0.09f * warm
     return SkinColors(
-        bg = hsv(h, s * 0.92f, 0.33f),
-        container = hsv(h, s * 0.82f, 0.45f),
-        containerHigh = hsv(h, s * 0.74f, 0.56f),
+        bg = hsv(h, s * 0.92f * ws, 0.33f + wv),
+        container = hsv(h, s * 0.82f * ws, 0.45f + wv),
+        containerHigh = hsv(h, s * 0.74f * ws, 0.56f + wv),
         accent = hsv(h, s * 0.55f, 1f),
         // A softer neighbouring tint for small marks (favourite star, active chips).
         accent2 = hsv((h + 24f) % 360f, 0.40f, 1f),

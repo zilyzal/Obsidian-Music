@@ -44,7 +44,7 @@ class ShotTest {
                     Box(Modifier.padding(top = 4.dp, bottom = 6.dp)) { TabStrip(HomeTab.Songs, {}) }
                     Box(Modifier.padding(bottom = 6.dp)) { FilterChips(LibraryView.LATEST, {}) }
                     Box(Modifier.weight(1f)) {
-                        LibraryScreen(tracks, emptySet(), PlayStats(), LibraryView.LATEST, "", tracks[2], true, HomeTab.Songs, 96.dp, {}, {}, {}, { _, _, _ -> })
+                        LibraryScreen(tracks, emptySet(), PlayStats(), LibraryView.LATEST, "", tracks[2], true, HomeTab.Songs, 96.dp, {}, {}, {}, {}, { _, _, _ -> })
                     }
                 }
                 Box(Modifier.fillMaxSize().padding(bottom = 40.dp), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
@@ -62,7 +62,7 @@ class ShotTest {
                     TopBar(LibraryView.LATEST, "", false, true, {}, {}, {}, {})
                     Box(Modifier.padding(top = 4.dp, bottom = 6.dp)) { TabStrip(HomeTab.Albums, {}) }
                     Box(Modifier.weight(1f)) {
-                        LibraryScreen(tracks, emptySet(), PlayStats(), LibraryView.LATEST, "", null, false, HomeTab.Albums, 0.dp, {}, {}, {}, { _, _, _ -> })
+                        LibraryScreen(tracks, emptySet(), PlayStats(), LibraryView.LATEST, "", null, false, HomeTab.Albums, 0.dp, {}, {}, {}, {}, { _, _, _ -> })
                     }
                 }
             }

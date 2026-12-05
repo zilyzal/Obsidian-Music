@@ -1,6 +1,8 @@
 package com.obsidian.music.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +55,14 @@ fun MiniPlayer(
             .padding(horizontal = 12.dp)
             .fillMaxWidth()
             .height(68.dp)
+            .pointerInput(Unit) {
+                var dy = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dy = 0f },
+                    onVerticalDrag = { _, d -> dy += d },
+                    onDragEnd = { if (dy < -36.dp.toPx()) onOpen() },
+                )
+            }
             .clip(shape)
             .skinBlock(shape) { accent }
             .drawBehind {
