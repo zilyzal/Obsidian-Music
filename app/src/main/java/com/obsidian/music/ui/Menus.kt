@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.obsidian.music.data.LibraryView
 import com.obsidian.music.data.Track
 
-private fun LibraryView.icon(): ImageVector = when (this) {
+internal fun LibraryView.icon(): ImageVector = when (this) {
     LibraryView.LATEST -> Icons.Rounded.Schedule
     LibraryView.FAVORITES -> Icons.Rounded.Star
     LibraryView.RECENT -> Icons.Rounded.History

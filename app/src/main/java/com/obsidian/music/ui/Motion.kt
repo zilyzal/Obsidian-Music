@@ -32,7 +32,11 @@ fun Modifier.bouncyClick(pressedScale: Float = 0.96f, onClick: () -> Unit): Modi
 }
 
 /** Springs a block up into place with a soft overshoot, staggered by [index]. Runs once when it first appears. */
+/** Tests switch entrance animations off so screenshots show the settled layout. */
+val LocalRiseIn = androidx.compose.runtime.staticCompositionLocalOf { true }
+
 fun Modifier.riseIn(index: Int = 0, distance: androidx.compose.ui.unit.Dp = 44.dp): Modifier = composed {
+    if (!LocalRiseIn.current) return@composed Modifier
     val p = remember { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(60L + index * 70L)

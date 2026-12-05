@@ -100,7 +100,8 @@ fun BlockButton(
     onClick: () -> Unit,
 ) {
     val skin = LocalSkin.current
-    val ink = if (bright) skin.onAccent else Obsidian.TextPrimary
+    // Not bright means tonal: raised container, accent ink.
+    val ink = if (bright) skin.onAccent else skin.accent
     Row(
         modifier
             .height(54.dp)

@@ -47,8 +47,8 @@ fun skinFor(source: Color): SkinColors {
         container = hsv(h, s * 0.82f, 0.45f),
         containerHigh = hsv(h, s * 0.74f, 0.56f),
         accent = hsv(h, s * 0.55f, 1f),
-        // A second bright colour, a third of the way round the wheel, for favourites and toggles.
-        accent2 = hsv((h + 55f) % 360f, 0.62f, 1f),
+        // A softer neighbouring tint for small marks (favourite star, active chips).
+        accent2 = hsv((h + 24f) % 360f, 0.40f, 1f),
         onAccent = hsv(h, s, 0.16f),
     )
 }
@@ -114,8 +114,9 @@ fun SolidBackground(accent: Color, cx: Float, cy: Float, modifier: Modifier = Mo
                 val r = reveal.value
                 drawCircle(to, radius = hypot(size.width, size.height) * r, center = Offset(size.width * cx, size.height * cy))
                 val soft = lerp(to, Color.White, 0.07f)
-                drawCircle(soft, radius = size.width * 0.62f, center = Offset(size.width * 1.0f, size.height * 0.04f))
-                drawCircle(soft, radius = size.width * 0.42f, center = Offset(size.width * -0.05f, size.height * 0.78f))
+                drawCircle(soft, radius = size.width * 0.78f, center = Offset(size.width * 1.05f, size.height * 0.02f))
+                drawCircle(soft, radius = size.width * 0.5f, center = Offset(size.width * -0.1f, size.height * 0.82f))
+                drawCircle(soft, radius = size.width * 0.34f, center = Offset(size.width * 0.9f, size.height * 0.58f), style = androidx.compose.ui.graphics.drawscope.Stroke(size.width * 0.035f))
             }
     )
 }

@@ -36,7 +36,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -143,7 +143,9 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                items(albums, key = { it.key }, contentType = { "album" }) { a -> AlbumCard(a) { openAlbum = a.key } }
+                gridItemsIndexed(albums, key = { _, a -> a.key }, contentType = { _, _ -> "album" }) { i, a ->
+                    AlbumCard(a, Modifier.padding(top = if (i % 2 == 1) 26.dp else 0.dp)) { openAlbum = a.key }
+                }
             }
 
             p.tab == HomeTab.Artists && detail == null -> LazyColumn(contentPadding = pad) {
@@ -158,11 +160,19 @@ fun LibraryScreen(
                     DetailHeader(title, sub, cover) { openAlbum = null; openArtist = null }
                 }
                 if (songs.isNotEmpty() && !searching) item(key = "actions", contentType = "actions") {
-                    Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp).fillMaxWidth()) {
+                    val mins = songs.sumOf { it.durationMs } / 60_000L
+                    Text(
+                        "${songs.size} songs · " + if (mins >= 60) "${mins / 60} h ${mins % 60} min" else "$mins min",
+                        style = ObsidianType.Caption, color = Obsidian.TextSecondary,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         BlockButton("Play", Icons.Rounded.PlayArrow, Modifier.weight(1f)) { onPlayList(songs, songs.first(), from) }
-                        BlockButton("Shuffle", Icons.Rounded.Shuffle, Modifier.weight(1f), alt = true) {
+                        BlockButton("Shuffle", Icons.Rounded.Shuffle, Modifier.weight(1f), bright = false) {
                             val mixed = songs.shuffled(); onPlayList(mixed, mixed.first(), from)
                         }
+                    }
                     }
                 }
                 if (songs.isEmpty()) item(key = "empty", contentType = "empty") {
@@ -174,10 +184,10 @@ fun LibraryScreen(
                     }
                     StateCard(icon, ttl, body, if (searching) null else "Browse Latest", if (searching) null else onBrowseLatest, Modifier.padding(horizontal = 32.dp).padding(top = 40.dp))
                 }
-                itemsIndexed(songs, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { _, track ->
+                itemsIndexed(songs, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
                     val isCurrent = track.id == current?.id
                     SongRow(
-                        track, isCurrent, isPlaying && isCurrent,
+                        track, isCurrent, isPlaying && isCurrent, index,
                         onClick = { if (detail != null) onPlayList(songs, track, from) else onPlay(track) },
                         onLongClick = { onMenu(track) },
                     )
@@ -205,7 +215,7 @@ private fun DetailHeader(title: String, subtitle: String, cover: Track, onBack: 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, index: Int, onClick: () -> Unit, onLongClick: () -> Unit) {
     val skin = LocalSkin.current
     val haptics = LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
@@ -216,6 +226,7 @@ private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, onClic
             .padding(horizontal = 10.dp)
             .fillMaxWidth()
             .height(70.dp)
+            .then(if (index < 10) Modifier.riseIn(index, 28.dp) else Modifier)
             .graphicsLayer { val s = if (pressed) 0.97f else 1f; scaleX = s; scaleY = s }
             .then(if (isCurrent) Modifier.skinBlock(shape) { accent } else Modifier)
             .combinedClickable(
@@ -226,7 +237,7 @@ private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, onClic
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(track, RoundedCornerShape(18.dp), Modifier.size(54.dp))
+        Artwork(track, rememberCoverShape(track.id), Modifier.size(54.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(track.title, style = ObsidianType.RowTitle, color = if (isCurrent) skin.onAccent else Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -240,9 +251,9 @@ private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, onClic
 }
 
 @Composable
-private fun AlbumCard(album: AlbumItem, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().bouncyClick(0.95f, onClick)) {
-        Artwork(album.cover, RoundedCornerShape(30.dp), Modifier.fillMaxWidth().aspectRatio(1f))
+private fun AlbumCard(album: AlbumItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.fillMaxWidth().bouncyClick(0.95f, onClick)) {
+        Artwork(album.cover, rememberCoverShape(album.key), Modifier.fillMaxWidth().aspectRatio(1f))
         Text(album.name, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
         Text(album.artist, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
     }

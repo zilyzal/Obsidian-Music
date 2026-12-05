@@ -73,7 +73,7 @@ fun MiniPlayer(
                 Row(Modifier.fillMaxSize().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (t != null) {
                         Artwork(
-                            t, RoundedCornerShape(20.dp),
+                            t, rememberCoverShape(t.id),
                             Modifier.size(52.dp).then(if (offset == 0) artModifier else Modifier),
                         )
                         Spacer(Modifier.width(12.dp))
