@@ -17,6 +17,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -366,7 +368,7 @@ private fun LetterScroller(letters: List<Char>, modifier: Modifier, onPick: (Cha
                     val c = letters[((y / size.height) * letters.size).toInt().coerceIn(0, letters.size - 1)]
                     if (c != active) { active = c; haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick); onPick(c) }
                 }
-                androidx.compose.foundation.gestures.detectTapGestures(onPress = { o -> pick(o.y); tryAwaitRelease(); active = null })
+                detectTapGestures(onPress = { o -> pick(o.y); tryAwaitRelease(); active = null })
             }
             .pointerInput(letters) {
                 fun pick(y: Float) {
@@ -374,7 +376,7 @@ private fun LetterScroller(letters: List<Char>, modifier: Modifier, onPick: (Cha
                     val c = letters[((y / size.height) * letters.size).toInt().coerceIn(0, letters.size - 1)]
                     if (c != active) { active = c; haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick); onPick(c) }
                 }
-                androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                detectVerticalDragGestures(
                     onDragStart = { pick(it.y) },
                     onDragEnd = { active = null },
                     onDragCancel = { active = null },
