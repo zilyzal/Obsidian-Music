@@ -160,7 +160,7 @@ fun LibraryScreen(
                 if (songs.isNotEmpty() && !searching) item(key = "actions", contentType = "actions") {
                     Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         BlockButton("Play", Icons.Rounded.PlayArrow, Modifier.weight(1f)) { onPlayList(songs, songs.first(), from) }
-                        BlockButton("Shuffle", Icons.Rounded.Shuffle, Modifier.weight(1f), bright = false) {
+                        BlockButton("Shuffle", Icons.Rounded.Shuffle, Modifier.weight(1f), alt = true) {
                             val mixed = songs.shuffled(); onPlayList(mixed, mixed.first(), from)
                         }
                     }

@@ -30,6 +30,7 @@ class SkinColors(
     val container: Color,
     val containerHigh: Color,
     val accent: Color,
+    val accent2: Color,
     val onAccent: Color,
 )
 
@@ -42,10 +43,12 @@ fun skinFor(source: Color): SkinColors {
     val h = hsv[0]
     val s = hsv[1].coerceIn(0.5f, 1f)
     return SkinColors(
-        bg = hsv(h, s * 0.85f, 0.17f),
-        container = hsv(h, s * 0.72f, 0.27f),
-        containerHigh = hsv(h, s * 0.66f, 0.36f),
+        bg = hsv(h, s * 0.92f, 0.30f),
+        container = hsv(h, s * 0.82f, 0.42f),
+        containerHigh = hsv(h, s * 0.74f, 0.53f),
         accent = hsv(h, s * 0.55f, 1f),
+        // A second bright colour, a third of the way round the wheel, for favourites and toggles.
+        accent2 = hsv((h + 55f) % 360f, 0.62f, 1f),
         onAccent = hsv(h, s, 0.16f),
     )
 }
@@ -66,6 +69,7 @@ class Skin(initial: SkinColors) {
     val container: Color get() = colors.container
     val containerHigh: Color get() = colors.containerHigh
     val accent: Color get() = colors.accent
+    val accent2: Color get() = colors.accent2
     val onAccent: Color get() = colors.onAccent
 
     internal fun update(next: SkinColors) {
@@ -109,7 +113,7 @@ fun SolidBackground(accent: Color, cx: Float, cy: Float, modifier: Modifier = Mo
                 drawRect(from)
                 val r = reveal.value
                 drawCircle(to, radius = hypot(size.width, size.height) * r, center = Offset(size.width * cx, size.height * cy))
-                val soft = lerp(to, Color.White, 0.05f)
+                val soft = lerp(to, Color.White, 0.07f)
                 drawCircle(soft, radius = size.width * 0.62f, center = Offset(size.width * 1.0f, size.height * 0.04f))
                 drawCircle(soft, radius = size.width * 0.42f, center = Offset(size.width * -0.05f, size.height * 0.78f))
             }

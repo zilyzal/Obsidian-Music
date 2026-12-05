@@ -32,10 +32,13 @@ class ShotTest {
     }
     private val accent = Color(0xFFB07CFF)
 
+    private val warm = Color(0xFFFF8A4C)
+    private val teal = Color(0xFF38D6C4)
+
     @Test fun library() = paparazzi.snapshot {
-        ObsidianTheme { ProvideSkin(accent) {
+        ObsidianTheme { ProvideSkin(warm) {
             Box(Modifier.fillMaxSize()) {
-                SolidBackground(accent, 0.14f, 0.93f)
+                SolidBackground(warm, 0.14f, 0.93f)
                 Column(Modifier.fillMaxSize().padding(top = 28.dp)) {
                     TopBar(LibraryView.LATEST, "", false, true, {}, {}, {}, {})
                     Box(Modifier.padding(top = 4.dp, bottom = 6.dp)) { TabStrip(HomeTab.Songs, {}) }
@@ -66,10 +69,10 @@ class ShotTest {
     }
 
     @Test fun player() = paparazzi.snapshot {
-        ObsidianTheme { ProvideSkin(accent) {
+        ObsidianTheme { ProvideSkin(teal) {
             NowPlaying(
                 track = tracks[2], previous = tracks[1], next = tracks[3], isPlaying = true, shuffle = true, repeatOne = false,
-                favorite = true, accent = accent, playingFrom = "Latest", durationMs = tracks[2].durationMs,
+                favorite = true, accent = teal, playingFrom = "Latest", durationMs = tracks[2].durationMs,
                 positionProvider = { 70_000L }, upNext = emptyList(), sleepAtMs = null, sleepAfterSong = false,
                 onSeek = {}, onToggle = {}, onNext = {}, onPrevious = {}, onSkipNext = {}, onSkipBack = {},
                 onShuffle = {}, onRepeat = {}, onFavorite = {}, onJumpTo = {}, onSleep = {}, onSleepAfterSong = {}, onClose = {},

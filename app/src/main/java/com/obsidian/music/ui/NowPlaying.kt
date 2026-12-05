@@ -206,11 +206,11 @@ fun NowPlaying(
             Spacer(Modifier.height(10.dp))
             // Controls: shuffle, previous, play, next, favourite
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Icons.Rounded.Shuffle, if (shuffle) "Shuffle on" else "Shuffle off", bright = shuffle, onClick = onShuffle)
+                RoundButton(Icons.Rounded.Shuffle, if (shuffle) "Shuffle on" else "Shuffle off", bright = shuffle, alt = true, onClick = onShuffle)
                 RoundButton(Icons.Rounded.SkipPrevious, "Previous", size = 56.dp, onClick = onPrevious)
                 PlayButton(isPlaying, onToggle)
                 RoundButton(Icons.Rounded.SkipNext, "Next", size = 56.dp, onClick = onNext)
-                RoundButton(if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (favorite) "Remove from favorites" else "Add to favorites", bright = favorite, onClick = onFavorite)
+                RoundButton(if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (favorite) "Remove from favorites" else "Add to favorites", bright = favorite, alt = true, onClick = onFavorite)
             }
 
             Spacer(Modifier.weight(0.35f))
@@ -291,7 +291,7 @@ private fun Chip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: S
         modifier
             .height(46.dp)
             .bouncyClick(0.94f, onClick)
-            .skinBlock(RoundedCornerShape(23.dp)) { if (on) accent else container },
+            .skinBlock(RoundedCornerShape(23.dp)) { if (on) accent2 else container },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

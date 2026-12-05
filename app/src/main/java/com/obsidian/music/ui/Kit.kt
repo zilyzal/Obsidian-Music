@@ -70,6 +70,7 @@ fun RoundButton(
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
     bright: Boolean = false,
+    alt: Boolean = false,
     onClick: () -> Unit,
 ) {
     val skin = LocalSkin.current
@@ -77,7 +78,7 @@ fun RoundButton(
         modifier
             .size(size)
             .bouncyClick(0.86f, onClick)
-            .skinBlock(CircleShape) { if (bright) accent else containerHigh },
+            .skinBlock(CircleShape) { if (bright) (if (alt) accent2 else accent) else containerHigh },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -95,6 +96,7 @@ fun BlockButton(
     icon: ImageVector?,
     modifier: Modifier = Modifier,
     bright: Boolean = true,
+    alt: Boolean = false,
     onClick: () -> Unit,
 ) {
     val skin = LocalSkin.current
@@ -103,7 +105,7 @@ fun BlockButton(
         modifier
             .height(54.dp)
             .bouncyClick(0.95f, onClick)
-            .skinBlock(RoundedCornerShape(27.dp)) { if (bright) accent else containerHigh },
+            .skinBlock(RoundedCornerShape(27.dp)) { if (bright) (if (alt) accent2 else accent) else containerHigh },
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
