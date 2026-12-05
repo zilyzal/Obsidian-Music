@@ -116,10 +116,3 @@ fun SolidBackground(accent: Color, cx: Float, cy: Float, modifier: Modifier = Mo
     )
 }
 
-/** Stand-ins for the old backdrop layers: the flat design has nothing to sample. */
-object FlatLayer
-
-fun rememberLayerBackdrop(): FlatLayer = FlatLayer
-
-@Suppress("UNUSED_PARAMETER")
-fun Modifier.layerBackdrop(layer: Any?): Modifier = this

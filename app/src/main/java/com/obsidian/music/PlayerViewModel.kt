@@ -408,6 +408,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun next() { controller?.seekToNextMediaItem() }
 
+    /** A swipe to the previous page always goes back a song, never restarts this one. */
+    fun skipBack() { controller?.seekToPreviousMediaItem() }
+
     fun previous() {
         val c = controller ?: return
         // Standard behaviour: restart the song if we're past 3s, otherwise go back.
