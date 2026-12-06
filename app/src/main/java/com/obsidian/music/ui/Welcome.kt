@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -40,26 +41,28 @@ fun WelcomeScreen(blocked: Boolean, onAllow: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.weight(0.45f))
+        val pop = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (LocalRiseIn.current) 0.6f else 1f) }
+        androidx.compose.runtime.LaunchedEffect(Unit) { pop.animateTo(1f, MotionSpecs.playful()) }
         Image(
             painter = painterResource(R.drawable.logo),
             contentDescription = "Obsidian Music logo",
-            modifier = Modifier.size(128.dp).clip(RoundedCornerShape(34.dp)),
+            modifier = Modifier.size(128.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(RoundedCornerShape(34.dp)),
         )
         Spacer(Modifier.height(28.dp))
-        Text("Let's find your music", style = ObsidianType.Welcome, color = Obsidian.TextPrimary, textAlign = TextAlign.Center)
+        Text("Let's find your music", style = ObsidianType.Welcome, color = Obsidian.TextPrimary, textAlign = TextAlign.Center, modifier = Modifier.riseIn(1, 18.dp))
         Spacer(Modifier.height(12.dp))
         Text(
             "Obsidian plays the songs already on your phone. Nothing is uploaded and nothing leaves the device.",
             style = ObsidianType.Body, color = Obsidian.TextSecondary, textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 300.dp),
+            modifier = Modifier.widthIn(max = 300.dp).riseIn(2, 18.dp),
         )
         Spacer(Modifier.height(30.dp))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AskRow(Icons.Rounded.MusicNote, "Audio files", "To find the songs on your phone")
-            AskRow(Icons.Rounded.Notifications, "Notifications", "For controls on your lock screen")
+            Box(Modifier.riseIn(3, 18.dp)) { AskRow(Icons.Rounded.MusicNote, "Audio files", "To find the songs on your phone") }
+            Box(Modifier.riseIn(4, 18.dp)) { AskRow(Icons.Rounded.Notifications, "Notifications", "For controls on your lock screen") }
         }
         Spacer(Modifier.weight(0.55f))
-        BlockButton(if (blocked) "Open Settings" else "Allow access", null, Modifier.fillMaxWidth(), onClick = onAllow)
+        BlockButton(if (blocked) "Open Settings" else "Allow access", null, Modifier.fillMaxWidth().riseIn(5, 18.dp), onClick = onAllow)
         Spacer(Modifier.height(14.dp))
         Text(
             if (blocked) "Android needs you to switch audio access on in Settings." else "You can change this any time in Settings.",
