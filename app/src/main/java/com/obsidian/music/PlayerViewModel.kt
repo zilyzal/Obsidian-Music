@@ -385,7 +385,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     levels = r.getIntArray("levels")?.toList() ?: emptyList(),
                 ))
             }
-        }, ContextCompat.getMainExecutor(app))
+        }, ContextCompat.getMainExecutor(getApplication<Application>()))
     }
 
     fun setEqEnabled(on: Boolean) = sendFx(Bundle().apply { putBoolean("enabled", on) })
