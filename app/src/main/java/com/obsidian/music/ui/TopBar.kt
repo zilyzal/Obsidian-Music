@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 
@@ -95,7 +96,7 @@ fun TopBar(
             }
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     HomeTab.values().forEach { t -> TabLabel(t, t == tab) { onTab(t) } }
                 }
                 IconAction(Icons.Rounded.Search, "Search") { onSearchOpenChange(true) }
@@ -113,7 +114,7 @@ private fun TabLabel(tab: HomeTab, selected: Boolean, onClick: () -> Unit) {
     Box(Modifier.bringIntoViewRequester(bring).bouncyClick(0.92f, onClick).padding(vertical = 8.dp)) {
         Text(
             tab.label,
-            style = ObsidianType.Tab,
+            style = ObsidianType.Tab.copy(fontSize = 22.sp, lineHeight = 26.sp),
             color = lerp(Obsidian.TextPrimary.copy(alpha = 0.42f), Obsidian.TextPrimary, on),
             modifier = Modifier.drawBehind {
                 val w = size.width * on
