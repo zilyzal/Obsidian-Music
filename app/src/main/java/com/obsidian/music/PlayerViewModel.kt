@@ -111,9 +111,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val statsStore = PlayStatsStore(app)
     private val sessionStore = SessionStore(app)
     private val playlistStore = PlaylistStore(app)
+    private val uiPrefs = app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
 
     private val _state = MutableStateFlow(
-        PlayerUiState(favorites = favoritesStore.load(), stats = statsStore.load(), playlists = playlistStore.load())
+        PlayerUiState(favorites = favoritesStore.load(), stats = statsStore.load(), playlists = playlistStore.load(),
+            view = runCatching { LibraryView.valueOf(uiPrefs.getString("view", "")!!) }.getOrDefault(LibraryView.LATEST))
     )
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
@@ -285,6 +287,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setView(view: LibraryView) {
+        uiPrefs.edit().putString("view", view.name).apply()
         _state.update { it.arrangedWith(view = view) }
     }
 
@@ -411,6 +414,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private fun formatDuration(ms: Long): String {
         val s = ms / 1000
         return "%d:%02d".format(s / 60, s % 60)
+    }
+
+    /** Mixes the order of everything queued after the current song. */
+    fun shuffleUpcoming() {
+        val c = controller ?: return
+        val from = c.currentMediaItemIndex + 1
+        val n = c.mediaItemCount - from
+        if (n < 2) return
+        val mixed = List(n) { c.getMediaItemAt(from + it) }.shuffled()
+        c.replaceMediaItems(from, c.mediaItemCount, mixed)
+        queueIds = emptyList()
+        showToast("Shuffled up next")
     }
 
     /** Removes everything queued after the current song. */

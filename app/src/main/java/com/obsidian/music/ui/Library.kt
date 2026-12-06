@@ -153,7 +153,7 @@ fun LibraryScreen(
         },
         label = "libraryPage",
     ) { p ->
-      androidx.compose.runtime.CompositionLocalProvider(LocalPageScope provides this) {
+      androidx.compose.runtime.CompositionLocalProvider(LocalPageScope provides this, LocalFavorites provides favorites) {
         val album = p.album?.let { id -> albums.firstOrNull { it.key == id } }
         val artist = p.artist?.let { n -> artists.firstOrNull { it.name == n } }
         val detail = album ?: artist
@@ -354,6 +354,9 @@ private fun ListHeader(view: String, summary: String, onOpenViews: () -> Unit, o
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+/** Favourite ids, so rows can show a small star without every call site passing them down. */
+val LocalFavorites = androidx.compose.runtime.compositionLocalOf<Set<Long>> { emptySet() }
+
 @Composable
 private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, index: Int, onClick: () -> Unit, onLongClick: () -> Unit, onSwipeNext: () -> Unit) {
     val skin = LocalSkin.current
@@ -413,6 +416,7 @@ private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, index:
             Text(track.artist, style = ObsidianType.RowSub, color = if (inked) skin.onAccent.copy(alpha = 0.7f) else Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
+        if (track.id in LocalFavorites.current) Icon(Icons.Rounded.Star, null, tint = if (inked) skin.onAccent else skin.accent2, modifier = Modifier.padding(end = 8.dp).size(14.dp))
         if (isCurrent) Equalizer(isPlaying, if (inked) skin.onAccent else Obsidian.TextPrimary)
         else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
     }

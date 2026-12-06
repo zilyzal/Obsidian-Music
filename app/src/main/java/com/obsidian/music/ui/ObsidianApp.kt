@@ -164,7 +164,11 @@ fun ObsidianApp(vm: PlayerViewModel) {
     val accent = rememberAccent(state.current)
     val current = state.current
     val onHome = hasAudio && state.library.isNotEmpty()
-    var homeTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(HomeTab.Songs) }
+    val tabPrefs = remember { context.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
+    var homeTab by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(runCatching { HomeTab.valueOf(tabPrefs.getString("tab", "")!!) }.getOrDefault(HomeTab.Songs))
+    }
+    androidx.compose.runtime.LaunchedEffect(homeTab) { tabPrefs.edit().putString("tab", homeTab.name).apply() }
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val haptics = LocalHapticFeedback.current
     // The tab bar hides as the list scrolls down and returns as it scrolls up, then settles open or shut.
@@ -267,7 +271,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                             playlists = state.playlists,
                             onNewPlaylist = { naming = NameTarget(null, null) },
                             onPlaylistMenu = { playlistMenu = it },
-                            onMenuIn = { t, pid -> menuPlaylist = pid; menuTrack = t },
+                            onMenuIn = { t, pid -> haptics.performHapticFeedback(HapticFeedbackType.LongPress); menuPlaylist = pid; menuTrack = t },
                             jumpAlbum = jumpAlbum,
                             jumpArtist = jumpArtist,
                             onJumped = { jumpAlbum = null; jumpArtist = null },
@@ -366,6 +370,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                             onEqLevels = vm::setEqLevels,
                             onSpeedSet = vm::setSpeed,
                             onClearQueue = vm::clearUpcoming,
+                            onShuffleQueue = vm::shuffleUpcoming,
                             onSaveQueue = { vm.saveQueueAsPlaylist("Queue " + java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date())) },
                             onRemoveQueued = vm::removeFromQueue,
                             onQueuedToTop = vm::moveToTop,

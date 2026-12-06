@@ -148,6 +148,7 @@ fun NowPlaying(
     onSpeedSet: (Float) -> Unit = {},
     onClearQueue: () -> Unit = {},
     onSaveQueue: () -> Unit = {},
+    onShuffleQueue: () -> Unit = {},
 ) {
     val skin = LocalSkin.current
     val scope = rememberCoroutineScope()
@@ -329,7 +330,8 @@ fun NowPlaying(
         ) {
             if (upNext.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BlockButton("Clear", null, Modifier.weight(1f), bright = false) { onClearQueue() }
-                BlockButton("Save as playlist", null, Modifier.weight(2f), bright = false) { onSaveQueue() }
+                BlockButton("Mix", null, Modifier.weight(1f), bright = false) { onShuffleQueue() }
+                BlockButton("Save", null, Modifier.weight(1f), bright = false) { onSaveQueue() }
             }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
                 items(upNext, key = { it.windowIndex }) { e ->
@@ -363,7 +365,7 @@ fun NowPlaying(
             },
         ) {
             Column {
-                listOf(15, 30, 45, 60).forEachIndexed { i, m -> SheetRow("$m minutes", null, index = i) { onSleep(m); sheet = 0 } }
+                listOf(5, 15, 30, 45, 60, 90).forEachIndexed { i, m -> SheetRow("$m minutes", null, index = i) { onSleep(m); sheet = 0 } }
                 SheetRow("End of this song", null, selected = sleepAfterSong) { onSleepAfterSong(); sheet = 0 }
                 if (sleepAfterSong || leftMin != null) SheetRow("Turn off", null) { onSleep(0); sheet = 0 }
             }
