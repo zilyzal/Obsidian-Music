@@ -1,6 +1,7 @@
 package com.obsidian.music.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Add
@@ -79,6 +81,7 @@ fun TrackSheet(
     onAddToPlaylist: (Track) -> Unit = {},
     onGoAlbum: (Track) -> Unit = {},
     onGoArtist: (Track) -> Unit = {},
+    onInfo: (Track) -> Unit = {},
     /** Set when the menu was opened inside a playlist. */
     onRemoveFromPlaylist: ((Track) -> Unit)? = null,
 ) {
@@ -103,7 +106,8 @@ fun TrackSheet(
                 if (onRemoveFromPlaylist != null) SheetRow("Remove from this playlist", Icons.Rounded.RemoveCircleOutline, index = 4) { act(onRemoveFromPlaylist) }
                 SheetRow("Go to album", Icons.Rounded.Album, index = 5) { act(onGoAlbum) }
                 SheetRow("Go to artist", Icons.Rounded.Person, index = 6) { act(onGoArtist) }
-                SheetRow("Share", Icons.Rounded.Share, index = 7) { act(onShare) }
+                SheetRow("Song info", Icons.Rounded.Info, index = 7) { act(onInfo) }
+                SheetRow("Share", Icons.Rounded.Share, index = 8) { act(onShare) }
             }
         }
     }
@@ -178,6 +182,23 @@ fun NameSheet(visible: Boolean, title: String, initial: String, confirm: String,
             Spacer(Modifier.height(14.dp))
             BlockButton(confirm, null, Modifier.fillMaxWidth().graphicsLayer { alpha = if (text.isBlank()) 0.4f else 1f }) { if (text.isNotBlank()) onConfirm(text) }
             Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+/** File facts for one song. */
+@Composable
+fun SongInfoSheet(rows: List<Pair<String, String>>?, onDismiss: () -> Unit) {
+    var shown by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    if (rows != null) shown = rows
+    BottomSheet(rows != null, onDismiss, title = "Song info") {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            shown.forEachIndexed { i, (k, v) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp).riseIn(i, 10.dp)) {
+                    Text(k, style = ObsidianType.Caption, color = Obsidian.TextSecondary, modifier = Modifier.width(84.dp))
+                    Text(v, style = ObsidianType.Body, color = Obsidian.TextPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }

@@ -17,7 +17,11 @@ fun List<Track>.arranged(view: LibraryView, favorites: Set<Long>, stats: PlaySta
     LibraryView.FAVORITES -> filter { it.id in favorites }
     LibraryView.RECENT -> filter { it.id in stats.lastPlayed }.sortedByDescending { stats.lastPlayed[it.id] }
     LibraryView.MOST_PLAYED -> filter { (stats.counts[it.id] ?: 0) > 0 }.sortedByDescending { stats.counts[it.id] ?: 0 }
-    LibraryView.AZ -> sortedBy { it.title.lowercase() }
+    LibraryView.AZ -> {
+        // Locale-aware: accents and non-Latin scripts sort the way people expect.
+        val collator = java.text.Collator.getInstance().apply { strength = java.text.Collator.SECONDARY }
+        sortedWith { a, b -> collator.compare(a.title, b.title) }
+    }
     LibraryView.OLDEST -> reversed()
     LibraryView.LONGEST -> sortedByDescending { it.durationMs }
 }

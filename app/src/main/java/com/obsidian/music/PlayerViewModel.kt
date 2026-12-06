@@ -2,6 +2,7 @@ package com.obsidian.music
 
 import android.app.Application
 import android.content.ComponentName
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -36,6 +37,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Equalizer and skip-silence as reported by the service. */
+data class Fx(
+    val available: Boolean = false,
+    val enabled: Boolean = false,
+    val skip: Boolean = false,
+    val min: Int = -1500,
+    val max: Int = 1500,
+    val freqs: List<Int> = emptyList(),
+    val levels: List<Int> = emptyList(),
+)
+
 data class PlayerUiState(
     val loading: Boolean = true,
     /** Every song on the phone, newest first. */
@@ -47,6 +59,8 @@ data class PlayerUiState(
     val playlists: List<Playlist> = emptyList(),
     /** Playback speed, 1.0 is normal. */
     val speed: Float = 1f,
+    val fx: Fx = Fx(),
+    val info: List<Pair<String, String>>? = null,
     val stats: PlayStats = PlayStats(),
     val current: Track? = null,
     val isPlaying: Boolean = false,
@@ -179,6 +193,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 c.addListener(playerListener)
                 restoreSessionIfNeeded()
                 syncFromPlayer(c)
+                sendFx(Bundle.EMPTY, get = true)
             }, ContextCompat.getMainExecutor(app))
         }
     }
@@ -351,6 +366,72 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             c.seekTo(entry.windowIndex, 0L)
             c.play()
         }
+    }
+
+    private fun sendFx(args: Bundle, get: Boolean = false) {
+        val c = controller ?: return
+        val cmd = androidx.media3.session.SessionCommand(if (get) "fx_get" else "fx_set", Bundle.EMPTY)
+        val f = c.sendCustomCommand(cmd, args)
+        f.addListener({
+            val r = runCatching { f.get() }.getOrNull()?.extras ?: return@addListener
+            _state.update {
+                it.copy(fx = Fx(
+                    available = r.getBoolean("available"),
+                    enabled = r.getBoolean("enabled"),
+                    skip = r.getBoolean("skip"),
+                    min = r.getInt("min", -1500),
+                    max = r.getInt("max", 1500),
+                    freqs = r.getIntArray("freqs")?.toList() ?: emptyList(),
+                    levels = r.getIntArray("levels")?.toList() ?: emptyList(),
+                ))
+            }
+        }, ContextCompat.getMainExecutor(app))
+    }
+
+    fun setEqEnabled(on: Boolean) = sendFx(Bundle().apply { putBoolean("enabled", on) })
+    fun setSkipSilence(on: Boolean) = sendFx(Bundle().apply { putBoolean("skip", on) })
+    fun setEqLevels(levels: List<Int>) = sendFx(Bundle().apply { putIntArray("levels", levels.toIntArray()) })
+
+    /** Looks up file details for the Song info sheet. */
+    fun showInfo(track: Track) {
+        viewModelScope.launch {
+            val rows = buildList {
+                add("Title" to track.title)
+                add("Artist" to track.artist)
+                if (track.album.isNotBlank()) add("Album" to track.album)
+                add("Length" to formatDuration(track.durationMs))
+                addAll(repository.info(track))
+            }
+            _state.update { it.copy(info = rows) }
+        }
+    }
+
+    fun hideInfo() = _state.update { it.copy(info = null) }
+
+    private fun formatDuration(ms: Long): String {
+        val s = ms / 1000
+        return "%d:%02d".format(s / 60, s % 60)
+    }
+
+    /** Removes everything queued after the current song. */
+    fun clearUpcoming() {
+        val c = controller ?: return
+        val from = c.currentMediaItemIndex + 1
+        if (from < c.mediaItemCount) c.removeMediaItems(from, c.mediaItemCount)
+        pending = emptyList()
+        queueIds = emptyList()
+        showToast("Cleared up next")
+    }
+
+    /** Saves the songs now in the queue as a new playlist. */
+    fun saveQueueAsPlaylist(name: String) {
+        val ids = _state.value.upNext.map { it.track.id }
+        val current = _state.value.current?.id
+        val all = (listOfNotNull(current) + ids).distinct()
+        if (all.isEmpty()) return
+        val id = System.currentTimeMillis()
+        val clean = name.trim().ifBlank { "Queue" }
+        savePlaylists(_state.value.playlists + Playlist(id, clean, all), "Saved $clean")
     }
 
     /** Drops an upcoming song from the queue. */

@@ -16,6 +16,32 @@ class MusicRepository(private val context: Context) {
     fun libraryGeneration(): Long =
         runCatching { MediaStore.getGeneration(context, MediaStore.VOLUME_EXTERNAL) }.getOrDefault(-1L)
 
+    /** Extra facts about one file for the Song info sheet; empty columns are left out. */
+    suspend fun info(track: Track): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        val out = ArrayList<Pair<String, String>>()
+        val projection = arrayOf(
+            MediaStore.Audio.Media.MIME_TYPE,
+            MediaStore.Audio.Media.BITRATE,
+            MediaStore.Audio.Media.SIZE,
+            MediaStore.Audio.Media.RELATIVE_PATH,
+            MediaStore.Audio.Media.YEAR,
+            MediaStore.Audio.Media.DISPLAY_NAME,
+        )
+        runCatching {
+            context.contentResolver.query(track.uri, projection, null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    c.getString(0)?.takeIf { it.isNotBlank() }?.let { out += "Format" to it.substringAfter('/').uppercase() }
+                    c.getInt(1).takeIf { it > 0 }?.let { out += "Bitrate" to "${it / 1000} kbps" }
+                    c.getLong(2).takeIf { it > 0 }?.let { out += "Size" to "%.1f MB".format(it / 1_048_576.0) }
+                    c.getInt(4).takeIf { it > 0 }?.let { out += "Year" to it.toString() }
+                    c.getString(5)?.takeIf { it.isNotBlank() }?.let { out += "File" to it }
+                    c.getString(3)?.takeIf { it.isNotBlank() }?.let { out += "Folder" to it.trimEnd('/') }
+                }
+            }
+        }
+        out
+    }
+
     suspend fun loadTracks(): List<Track> = withContext(Dispatchers.IO) {
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
 

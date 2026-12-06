@@ -360,6 +360,13 @@ fun ObsidianApp(vm: PlayerViewModel) {
                             onClose = { expanded = false },
                             speed = state.speed,
                             onSpeed = vm::cycleSpeed,
+                            fx = state.fx,
+                            onEqEnabled = vm::setEqEnabled,
+                            onSkipSilence = vm::setSkipSilence,
+                            onEqLevels = vm::setEqLevels,
+                            onSpeedSet = vm::setSpeed,
+                            onClearQueue = vm::clearUpcoming,
+                            onSaveQueue = { vm.saveQueueAsPlaylist("Queue " + java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date())) },
                             onRemoveQueued = vm::removeFromQueue,
                             onQueuedToTop = vm::moveToTop,
                             onArtist = {
@@ -395,12 +402,15 @@ fun ObsidianApp(vm: PlayerViewModel) {
                     if (searchOpen) { searchOpen = false; vm.setQuery(""); keyboard?.hide() }
                     homeTab = HomeTab.Albums; jumpAlbum = t.albumId
                 },
+                onInfo = vm::showInfo,
                 onGoArtist = { t ->
                     if (searchOpen) { searchOpen = false; vm.setQuery(""); keyboard?.hide() }
                     homeTab = HomeTab.Artists; jumpArtist = t.artist
                 },
                 onRemoveFromPlaylist = menuPlaylist?.let { pid -> { t: Track -> vm.removeFromPlaylist(pid, t) } },
             )
+
+            SongInfoSheet(state.info, onDismiss = vm::hideInfo)
 
             PlaylistPicker(
                 track = pickTrack,
