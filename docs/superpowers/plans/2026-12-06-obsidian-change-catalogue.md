@@ -1,0 +1,277 @@
+# Obsidian Music — Change Catalogue (features, UI, animation)
+
+The long list behind the 10.0 roadmap. `[x]` = shipped in 10.0.0, `[ ]` = backlog, ordered roughly by value inside each group. Earlier releases (≤ 9.0.0) are not repeated.
+
+## 1. Playback and sound
+- [x] 1. Equalizer with per-band sliders
+- [x] 2. Equalizer presets (Flat, Bass, Vocal, Treble, Loud)
+- [x] 3. Skip silence
+- [x] 4. Speed chips in a Sound sheet
+- [x] 5. Equalizer and skip-silence settings persist in the service
+- [x] 6. Equalizer re-attaches when the audio session changes
+- [x] 7. Sleep timer options 5 and 90 minutes
+- [ ] 8. Bass boost and virtualizer
+- [ ] 9. Loudness enhancer (volume boost)
+- [ ] 10. Crossfade between songs
+- [ ] 11. Gapless verification report in debug
+- [ ] 12. ReplayGain / loudness normalisation
+- [ ] 13. Audio offload when screen off (battery)
+- [ ] 14. Fade in on resume, fade out on pause
+- [ ] 15. Sleep timer: custom minutes
+- [ ] 16. Sleep timer: end of album
+- [ ] 17. Shake or flip to skip
+- [ ] 18. Resume on headset connect
+- [ ] 19. Remember speed per song / audiobook mode
+- [ ] 20. A–B repeat of a section
+- [ ] 21. Pitch control separate from speed
+- [ ] 22. Mono audio toggle
+- [ ] 23. Balance left/right
+- [ ] 24. Output device picker
+- [ ] 25. Seek ±10 s buttons on long songs
+- [ ] 26. Long-press skip to seek
+- [ ] 27. Volume slider in the player
+- [ ] 28. Auto-pause when another app starts (focus options)
+- [ ] 29. Stop after current song
+- [ ] 30. Play counts count only after 30 s (already) — expose threshold
+
+## 2. Queue
+- [x] 31. Mix (shuffle) upcoming songs
+- [x] 32. Clear upcoming
+- [x] 33. Save queue as a playlist
+- [ ] 34. Drag to reorder in Up next
+- [ ] 35. Swipe to remove in Up next
+- [ ] 36. Undo toast after removing
+- [ ] 37. Multi-select in queue
+- [ ] 38. Queue history (what played)
+- [ ] 39. "Play next" stacks in order, not reversed
+- [ ] 40. Show total remaining time
+- [ ] 41. Jump to current song in the list
+- [ ] 42. Add whole album to queue from album page
+- [ ] 43. Add whole artist to queue
+- [ ] 44. Queue persistence of pending tail
+- [ ] 45. Auto-queue similar songs when the queue ends
+- [ ] 46. "Repeat queue / one / off" three-way button
+- [ ] 47. Smart shuffle (avoid same artist twice)
+- [ ] 48. Shuffle weighted by favourites
+- [ ] 49. Party mode: tap songs to queue without leaving the list
+- [ ] 50. Queue lock
+
+## 3. Library
+- [x] 51. Locale-aware A–Z sorting
+- [x] 52. Favourite star on song rows
+- [x] 53. Last tab and view remembered
+- [x] 54. Song info sheet (format, bitrate, size, folder, year)
+- [x] 55. Go to album / artist (9.0) kept in sync
+- [ ] 56. Folders view
+- [ ] 57. Genres tab
+- [ ] 58. Years / decades view
+- [ ] 59. Composer and album-artist grouping
+- [ ] 60. Sort albums by year / artist / date added
+- [ ] 61. Sort artists by song count
+- [ ] 62. Hide folders (voice notes, call recordings)
+- [ ] 63. Minimum length filter setting
+- [ ] 64. Duplicate finder
+- [ ] 65. Recently added badge
+- [ ] 66. Never played view
+- [ ] 67. Top 25 this month
+- [ ] 68. Listening statistics page
+- [ ] 69. Year-in-review card
+- [ ] 70. Album grid size toggle (2 / 3 columns)
+- [ ] 71. Compact list density
+- [ ] 72. Show file format badge (FLAC, Hi-Res)
+- [ ] 73. Edit tags
+- [ ] 74. Delete song from device
+- [ ] 75. Set as ringtone
+- [ ] 76. Rescan on pull-down
+- [ ] 77. Scan progress
+- [ ] 78. Ignore articles ("The") when sorting
+- [ ] 79. Jump to letter by long press on tab
+- [ ] 80. Scroll to top on tab re-tap
+
+## 4. Playlists
+- [ ] 81. Reorder songs in a playlist
+- [ ] 82. Duplicate playlist
+- [ ] 83. Merge playlists
+- [ ] 84. Playlist cover mosaic (four covers)
+- [ ] 85. Custom playlist cover
+- [ ] 86. Playlist description
+- [ ] 87. Total duration on playlist page
+- [ ] 88. Sort playlist (title, artist, date added)
+- [ ] 89. Smart playlists (rules)
+- [ ] 90. Auto playlists: Recently added, Most played
+- [ ] 91. Export playlist to M3U
+- [ ] 92. Import M3U
+- [ ] 93. Share playlist as text
+- [ ] 94. Pin playlist to top
+- [ ] 95. Add several songs at once
+- [ ] 96. Multi-select mode in lists
+- [ ] 97. Remove duplicates inside playlist
+- [ ] 98. Undo after delete playlist
+- [ ] 99. Playlist shortcuts on the launcher icon
+- [ ] 100. Shuffle button on playlist page
+
+## 5. Search
+- [ ] 101. Search history chips
+- [ ] 102. Search by lyrics snippet
+- [ ] 103. Diacritic-insensitive search
+- [ ] 104. Persian/Arabic digit and letter normalisation
+- [ ] 105. Group results (songs, albums, artists)
+- [ ] 106. Result highlighting
+- [ ] 107. Voice search
+- [ ] 108. Filter chips (favourites only)
+- [ ] 109. Recent searches clear button
+- [ ] 110. Search inside a playlist
+- [ ] 111. Search in Up next
+- [ ] 112. Fuzzy matching for typos
+- [ ] 113. Search suggestions from library
+- [ ] 114. Keyboard action = play first result
+- [ ] 115. Empty-result suggestions
+
+## 6. Full-screen player
+- [x] 116. Double-tap cover to favourite with star burst
+- [x] 117. Tap end time for remaining time
+- [x] 118. Sound entry in the utility row
+- [ ] 119. Lyrics (embedded tags)
+- [ ] 120. Synced lyrics (.lrc via document picker)
+- [ ] 121. Swipe up for queue peek
+- [ ] 122. Album art zoom on long press
+- [ ] 123. Blurred cover as background option
+- [ ] 124. Waveform seek bar
+- [ ] 125. Chapter markers for long files
+- [ ] 126. Song sleep-after-this quick toggle in util row
+- [ ] 127. Share as image card
+- [ ] 128. Track number and year line
+- [ ] 129. Format badge on the cover corner
+- [ ] 130. Landscape layout
+- [ ] 131. Tablet / foldable layout
+- [ ] 132. Large text mode
+- [ ] 133. One-hand mode: controls lower
+- [ ] 134. Seek preview thumbnail time
+- [ ] 135. Tap title to copy
+- [ ] 136. Long-press title: search artist
+- [ ] 137. Rating stars
+- [ ] 138. Mini visualizer
+- [ ] 139. Dynamic colour from cover with contrast checker
+- [ ] 140. Always-on display mode
+
+## 7. Mini player
+- [ ] 141. Swipe left/right to skip
+- [ ] 142. Swipe down to dismiss / stop
+- [ ] 143. Skip button visible on wide phones
+- [ ] 144. Progress line colour from accent2
+- [ ] 145. Long-press for quick menu
+- [ ] 146. Marquee for long titles
+- [ ] 147. Show next song hint
+- [ ] 148. Drag handle affordance
+- [ ] 149. Shared-element cover into player
+- [ ] 150. Haptic on dismiss
+
+## 8. Navigation and structure
+- [ ] 151. Bottom navigation option
+- [ ] 152. Settings screen
+- [ ] 153. About and licences screen
+- [ ] 154. Back stack for artist → album → song
+- [ ] 155. Home dashboard: continue listening, favourites
+- [ ] 156. Deep links to album/artist
+- [ ] 157. Launcher shortcuts (shuffle all, favourites)
+- [ ] 158. Quick Settings tile (play/pause)
+- [ ] 159. Home-screen widget
+- [ ] 160. Lock-screen album art toggle
+- [ ] 161. Android Auto support
+- [ ] 162. Wear OS remote
+- [ ] 163. Share-to-app: open audio files from other apps
+- [ ] 164. Open with: play a file picked in a file manager
+- [ ] 165. Drag and drop files into the app
+
+## 9. Animation and motion
+- [x] 166. Star burst on double-tap favourite
+- [x] 167. Sound switch thumb slides with a spring
+- [x] 168. Sheet rows stagger (Song info, Sound)
+- [ ] 169. Tab indicator slides between labels
+- [ ] 170. List ↔ detail shared-element for playlists
+- [ ] 171. Number counter roll on stats
+- [ ] 172. Skeleton shimmer while scanning
+- [ ] 173. Pull-to-refresh with accent ring
+- [ ] 174. Cover tilt on device motion
+- [ ] 175. Equalizer bars react to real audio level
+- [ ] 176. Seek bar thumb magnetism at chapter ticks
+- [ ] 177. Page transition between tabs: slide + fade by direction
+- [ ] 178. Swipe between tabs with finger-follow
+- [ ] 179. Mini → full player shared-bounds morph
+- [ ] 180. Title cross-fade coupling during cover swipe
+- [ ] 181. Favourite toggle in row: star pop
+- [ ] 182. Add-to-playlist: row flies to the playlist
+- [ ] 183. Delete playlist: row collapses
+- [ ] 184. Drag-reorder lift and shadow
+- [ ] 185. Long-press: row scales then menu rises from the row
+- [ ] 186. Tap-and-hold preview of a song's chorus
+- [ ] 187. Play button ripple ring on tap (exists as pulse)
+- [ ] 188. Welcome: staggered permission rows (8.1)
+- [ ] 189. Empty states with a single looping accent detail
+- [ ] 190. Toast slides from the mini player
+- [ ] 191. Sleep timer ring around the Sleep icon
+- [ ] 192. Cover reflection of accent colour on bg change
+- [ ] 193. Haptic patterns per action (done for most)
+- [ ] 194. Reduce-motion setting honoured everywhere
+- [ ] 195. Spring tuning screen (debug)
+- [ ] 196. 120 Hz frame-time audit
+- [ ] 197. Overscroll stretch glow tinted by accent
+- [ ] 198. Scroll velocity-based header snap
+- [ ] 199. Letter scroller bubble
+- [ ] 200. Shared transition for search open
+
+## 10. Visual design
+- [x] 201. Small star marker in song rows
+- [ ] 202. Contrast audit on warm accents
+- [ ] 203. Typographic scale review (Sora / Manrope)
+- [ ] 204. Icon set unification
+- [ ] 205. Rounded-corner scale tokens
+- [ ] 206. Elevation-free depth via tone steps
+- [ ] 207. Dark/light cover-adaptive on-colour
+- [ ] 208. Section headers in playlists tab
+- [ ] 209. Album grid with year line
+- [ ] 210. Artist avatar from first album cover
+- [ ] 211. Adaptive icon theming (monochrome)
+- [ ] 212. Splash screen with logo
+- [ ] 213. Notification icon and large art polish
+- [ ] 214. Empty-state illustrations (flat shapes)
+- [ ] 215. Error state for unreadable files
+- [ ] 216. Density options
+- [ ] 217. Accent override in settings
+- [ ] 218. AMOLED black option
+- [ ] 219. Material You colours option
+- [ ] 220. Cover-less songs: generated pattern from title hash
+
+## 11. Performance and reliability
+- [ ] 221. Baseline profile
+- [ ] 222. Startup trace and lazy init
+- [ ] 223. Artwork memory cache sizing
+- [ ] 224. Decode covers at display size
+- [ ] 225. Debounce library reload on resume
+- [ ] 226. Background scan via WorkManager
+- [ ] 227. Large-library test (50k songs)
+- [ ] 228. Recomposition counts in debug overlay
+- [ ] 229. Strong skipping audit of list items
+- [ ] 230. Crash log viewer
+- [ ] 231. Safe handling of deleted files in queue
+- [ ] 232. Resume position after process death (exists), cover sync
+- [ ] 233. Service restart recovery
+- [ ] 234. Storage-permission revoke handling
+- [ ] 235. Network-free guarantee check
+- [ ] 236. Battery-use report
+- [ ] 237. Unit tests for sorting and playlists
+- [ ] 238. Screenshot tests for every sheet
+- [ ] 239. Instrumented test for queue refill
+- [ ] 240. Release build with R8 shrink check
+
+## 12. Accessibility and quality
+- [ ] 241. TalkBack labels for every icon
+- [ ] 242. Custom actions for swipe gestures
+- [ ] 243. Minimum 48 dp touch targets audit
+- [ ] 244. Font scale 200 % layout check
+- [ ] 245. High-contrast mode
+- [ ] 246. RTL layout check (Persian)
+- [ ] 247. Persian UI translation
+- [ ] 248. Localised number formats
+- [ ] 249. Colour-blind-safe accents
+- [ ] 250. Haptic off switch
