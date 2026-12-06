@@ -17,6 +17,8 @@ import com.obsidian.music.data.FavoritesStore
 import com.obsidian.music.data.LibraryView
 import com.obsidian.music.data.MusicRepository
 import com.obsidian.music.data.PlayStats
+import com.obsidian.music.data.Playlist
+import com.obsidian.music.data.PlaylistStore
 import com.obsidian.music.data.PlayStatsStore
 import com.obsidian.music.data.SavedSession
 import com.obsidian.music.data.SessionStore
@@ -42,6 +44,9 @@ data class PlayerUiState(
     val tracks: List<Track> = emptyList(),
     val view: LibraryView = LibraryView.LATEST,
     val favorites: Set<Long> = emptySet(),
+    val playlists: List<Playlist> = emptyList(),
+    /** Playback speed, 1.0 is normal. */
+    val speed: Float = 1f,
     val stats: PlayStats = PlayStats(),
     val current: Track? = null,
     val isPlaying: Boolean = false,
@@ -91,9 +96,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val favoritesStore = FavoritesStore(app)
     private val statsStore = PlayStatsStore(app)
     private val sessionStore = SessionStore(app)
+    private val playlistStore = PlaylistStore(app)
 
     private val _state = MutableStateFlow(
-        PlayerUiState(favorites = favoritesStore.load(), stats = statsStore.load())
+        PlayerUiState(favorites = favoritesStore.load(), stats = statsStore.load(), playlists = playlistStore.load())
     )
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
@@ -106,14 +112,26 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     /** The exact on-screen list the queue was cut from, so a tap in the same list just seeks. */
     private var queueSource: List<Track>? = null
 
-    /**
-     * Handing the player thousands of songs at once is slow (every item crosses a process
-     * boundary and every player event walks the queue), so only a window around the song goes in.
-     */
-    private fun windowAround(tracks: List<Track>, index: Int): Pair<List<Track>, Int> {
+    /** Songs of the current list that did not fit in the player's window yet; appended as playback nears the end. */
+    private var pending: List<Track> = emptyList()
+
+    /** Hands the player a window of [tracks] around [index] and remembers the rest for [refillQueue]. */
+    private fun loadQueue(c: Player, tracks: List<Track>, index: Int, positionMs: Long = 0L) {
         val from = (index - WINDOW_BEHIND).coerceAtLeast(0)
-        val to = (from + WINDOW_SIZE).coerceAtMost(tracks.size)
-        return tracks.subList(from, to) to (index - from)
+        val slice = tracks.subList(from, (from + WINDOW_SIZE).coerceAtMost(tracks.size))
+        c.setMediaItems(slice.map(::toMediaItem), index - from, positionMs)
+        queueIds = slice.map { it.id }
+        pending = tracks.subList(from + slice.size, tracks.size)
+    }
+
+    /** Keeps a long list playing: when few songs remain, the next chunk joins the queue. */
+    private fun refillQueue(c: Player) {
+        if (pending.isEmpty()) return
+        if (c.mediaItemCount - c.currentMediaItemIndex > REFILL_AT) return
+        val chunk = pending.take(REFILL_CHUNK)
+        pending = pending.drop(chunk.size)
+        c.addMediaItems(chunk.map(::toMediaItem))
+        queueIds = queueIds + chunk.map { it.id }
     }
 
     /** Library by id, so every player event finds the current song without scanning the list. */
@@ -139,6 +157,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             countedId = -1L
+            controller?.let(::refillQueue)
 
             // "End of song" sleep: the song finished on its own, so stop before the next one plays.
             if (_state.value.sleepAfterSong &&
@@ -201,11 +220,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val all = saved.ids.mapNotNull { libraryById[it] }
         if (all.isEmpty()) return
         val wantedId = saved.ids.getOrNull(saved.index)
-        val (tracks, index) = windowAround(all, all.indexOfFirst { it.id == wantedId }.coerceAtLeast(0))
+        val found = all.indexOfFirst { it.id == wantedId }
         c.shuffleModeEnabled = saved.shuffle
         c.repeatMode = if (saved.repeatOne) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
-        c.setMediaItems(tracks.map(::toMediaItem), index.coerceAtLeast(0), if (index >= 0) saved.positionMs else 0L)
-        queueIds = tracks.map { it.id }
+        loadQueue(c, all, found.coerceAtLeast(0), if (found >= 0) saved.positionMs else 0L)
         queueSource = null
         c.prepare()
         _state.update { it.copy(playingFrom = saved.from) }
@@ -281,9 +299,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         if (local >= 0) {
             c.seekTo(local, 0L)
         } else {
-            val (slice, start) = windowAround(tracks, index)
-            c.setMediaItems(slice.map(::toMediaItem), start, 0L)
-            queueIds = slice.map { it.id }
+            loadQueue(c, tracks, index)
             queueSource = tracks
         }
         _state.update { it.copy(playingFrom = sourceLabel(it)) }
@@ -296,9 +312,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val c = controller ?: return
         val index = tracks.indexOfFirst { it.id == start.id }
         if (index < 0) return
-        val (slice, start) = windowAround(tracks, index)
-        c.setMediaItems(slice.map(::toMediaItem), start, 0L)
-        queueIds = slice.map { it.id }
+        loadQueue(c, tracks, index)
         queueSource = null
         _state.update { it.copy(playingFrom = from) }
         c.prepare()
@@ -339,6 +353,39 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Drops an upcoming song from the queue. */
+    fun removeFromQueue(entry: QueueEntry) {
+        val c = controller ?: return
+        if (entry.windowIndex in 0 until c.mediaItemCount && entry.windowIndex != c.currentMediaItemIndex) {
+            c.removeMediaItem(entry.windowIndex)
+            queueIds = emptyList()
+        }
+    }
+
+    /** Moves an upcoming song to play right after the current one. */
+    fun moveToTop(entry: QueueEntry) {
+        val c = controller ?: return
+        if (entry.windowIndex in 0 until c.mediaItemCount && entry.windowIndex != c.currentMediaItemIndex) {
+            val target = if (entry.windowIndex > c.currentMediaItemIndex) c.currentMediaItemIndex + 1 else c.currentMediaItemIndex
+            c.moveMediaItem(entry.windowIndex, target)
+            queueIds = emptyList()
+            showToast("Playing next: ${entry.track.title}")
+        }
+    }
+
+    /** Sets playback speed; pitch stays the same. */
+    fun setSpeed(speed: Float) {
+        controller?.setPlaybackParameters(androidx.media3.common.PlaybackParameters(speed))
+        _state.update { it.copy(speed = speed) }
+    }
+
+    /** Steps through the speed choices: 1x, 1.25x, 1.5x, 2x, 0.75x, back to 1x. */
+    fun cycleSpeed() {
+        val steps = listOf(1f, 1.25f, 1.5f, 2f, 0.75f)
+        val i = steps.indexOfFirst { kotlin.math.abs(it - _state.value.speed) < 0.01f }
+        setSpeed(steps[(i + 1) % steps.size])
+    }
+
     fun toggleRepeatOne() {
         val c = controller ?: return
         c.repeatMode = if (c.repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_ONE
@@ -355,8 +402,15 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         val at = System.currentTimeMillis() + minutes * 60_000L
         _state.update { it.copy(sleepAtMs = at, sleepAfterSong = false) }
         sleepJob = viewModelScope.launch {
-            delay(minutes * 60_000L)
-            controller?.pause()
+            delay(minutes * 60_000L - FADE_MS)
+            // Fade out over the last few seconds, pause, then restore the volume for next time.
+            val c = controller
+            if (c != null) {
+                val steps = 20
+                for (i in 1..steps) { c.volume = 1f - i / steps.toFloat(); delay(FADE_MS / steps) }
+                c.pause()
+                c.volume = 1f
+            }
             _state.update { it.copy(sleepAtMs = null) }
         }
         showToast("Sleep timer: $minutes min")
@@ -367,6 +421,45 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         sleepJob = null
         _state.update { it.copy(sleepAtMs = null, sleepAfterSong = true) }
         showToast("Stopping after this song")
+    }
+
+    private fun savePlaylists(next: List<Playlist>, text: String? = null) {
+        _state.update { it.copy(playlists = next) }
+        playlistStore.save(next)
+        text?.let(::showToast)
+    }
+
+    /** Makes a playlist (optionally starting with [first]) and returns its id. */
+    fun createPlaylist(name: String, first: Track? = null): Long {
+        val clean = name.trim().take(60).ifBlank { "Playlist" }
+        val id = System.currentTimeMillis()
+        savePlaylists(
+            _state.value.playlists + Playlist(id, clean, listOfNotNull(first?.id)),
+            if (first != null) "Added to $clean" else "Created $clean",
+        )
+        return id
+    }
+
+    fun renamePlaylist(id: Long, name: String) {
+        val clean = name.trim().take(60)
+        if (clean.isEmpty()) return
+        savePlaylists(_state.value.playlists.map { if (it.id == id) it.copy(name = clean) else it })
+    }
+
+    fun deletePlaylist(id: Long) {
+        val name = _state.value.playlists.firstOrNull { it.id == id }?.name ?: return
+        savePlaylists(_state.value.playlists.filterNot { it.id == id }, "Deleted $name")
+    }
+
+    fun addToPlaylist(id: Long, track: Track) {
+        val p = _state.value.playlists.firstOrNull { it.id == id } ?: return
+        if (track.id in p.trackIds) { showToast("Already in ${p.name}"); return }
+        savePlaylists(_state.value.playlists.map { if (it.id == id) it.copy(trackIds = it.trackIds + track.id) else it }, "Added to ${p.name}")
+    }
+
+    fun removeFromPlaylist(id: Long, track: Track) {
+        val p = _state.value.playlists.firstOrNull { it.id == id } ?: return
+        savePlaylists(_state.value.playlists.map { if (it.id == id) it.copy(trackIds = it.trackIds - track.id) else it }, "Removed from ${p.name}")
     }
 
     private var toastId = 0L
@@ -388,8 +481,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         c.shuffleModeEnabled = true
         // A random sample is as good as the whole library for shuffling, and far cheaper to queue.
         val mix = if (tracks.size > WINDOW_SIZE) tracks.shuffled().take(WINDOW_SIZE) else tracks
-        c.setMediaItems(mix.map(::toMediaItem), mix.indices.random(), 0L)
-        queueIds = mix.map { it.id }
+        loadQueue(c, mix, mix.indices.random())
         queueSource = null
         _state.update { it.copy(playingFrom = sourceLabel(it)) }
         c.prepare()
@@ -452,6 +544,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 shuffle = p.shuffleModeEnabled,
                 durationMs = p.duration.takeIf { it > 0 } ?: s.current?.durationMs ?: 0L,
                 repeatOne = p.repeatMode == Player.REPEAT_MODE_ONE,
+                speed = p.playbackParameters.speed,
                 upNext = upNextOf(p),
                 previous = neighbour(p, p.previousMediaItemIndex),
                 next = neighbour(p, p.nextMediaItemIndex),
@@ -508,5 +601,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val WINDOW_SIZE = 400
         const val WINDOW_BEHIND = 60
+        const val FADE_MS = 4_000L
+        const val REFILL_AT = 80
+        const val REFILL_CHUNK = 200
     }
 }

@@ -46,6 +46,9 @@ import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.VerticalAlignTop
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.foundation.background
@@ -128,6 +131,11 @@ fun NowPlaying(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     artModifier: Modifier = Modifier,
+    speed: Float = 1f,
+    onSpeed: () -> Unit = {},
+    onRemoveQueued: (QueueEntry) -> Unit = {},
+    onQueuedToTop: (QueueEntry) -> Unit = {},
+    onArtist: () -> Unit = {},
 ) {
     val skin = LocalSkin.current
     val scope = rememberCoroutineScope()
@@ -247,7 +255,7 @@ fun NowPlaying(
                 ) { t ->
                     Column(Modifier.fillMaxWidth()) {
                         Text(t.title, style = ObsidianType.PlayerTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Clip, modifier = Modifier.basicMarquee(initialDelayMillis = 1500, velocity = 30.dp))
-                        Text(t.artist, style = ObsidianType.PlayerArtist, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        Text(t.artist, style = ObsidianType.PlayerArtist, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).bouncyClick(0.96f, onArtist))
                     }
                 }
 
@@ -271,7 +279,8 @@ fun NowPlaying(
 
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth().riseIn(3, 16.dp).padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    UtilItem(if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (repeatOne) "Repeat song" else "Repeat", repeatOne) { buzz(if (repeatOne) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn); onRepeat() }
+                    UtilItem(if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (repeatOne) "Song" else "Repeat", repeatOne) { buzz(if (repeatOne) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn); onRepeat() }
+                    UtilItem(Icons.Rounded.Speed, speedLabel(speed), speed != 1f) { buzz(HapticFeedbackType.SegmentTick); onSpeed() }
                     UtilItem(Icons.Rounded.Bedtime, "Sleep", sleepAtMs != null || sleepAfterSong) { sheet = 2 }
                     UtilItem(Icons.Rounded.QueueMusic, "Up next", false) { sheet = 1 }
                 }
@@ -298,7 +307,8 @@ fun NowPlaying(
                             Text(e.track.title, style = ObsidianType.MiniTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(e.track.artist, style = ObsidianType.MiniSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(formatTime(e.track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
+                        IconAction(Icons.Rounded.VerticalAlignTop, "Play next", size = 40.dp, iconSize = 22.dp) { onQueuedToTop(e) }
+                        IconAction(Icons.Rounded.Close, "Remove from queue", size = 40.dp, iconSize = 22.dp) { onRemoveQueued(e) }
                     }
                 }
             }
@@ -321,6 +331,8 @@ fun NowPlaying(
         }
     }
 }
+
+private fun speedLabel(s: Float) = (if (s == s.toInt().toFloat()) s.toInt().toString() else s.toString().trimEnd('0')) + "x"
 
 @Composable
 private fun PlayButton(isPlaying: Boolean, onToggle: () -> Unit) {

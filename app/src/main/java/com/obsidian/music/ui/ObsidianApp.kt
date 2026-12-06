@@ -138,6 +138,13 @@ fun ObsidianApp(vm: PlayerViewModel) {
     var searchOpen by remember { mutableStateOf(false) }
     // The song whose long-press menu is open. The full player handles its own back gesture.
     var menuTrack by remember { mutableStateOf<Track?>(null) }
+    // Playlist the long-pressed song was opened in, for "Remove from this playlist".
+    var menuPlaylist by remember { mutableStateOf<Long?>(null) }
+    var pickTrack by remember { mutableStateOf<Track?>(null) }
+    var naming by remember { mutableStateOf<NameTarget?>(null) }
+    var playlistMenu by remember { mutableStateOf<com.obsidian.music.data.Playlist?>(null) }
+    var jumpAlbum by remember { mutableStateOf<Long?>(null) }
+    var jumpArtist by remember { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = !expanded && !menuOpen && searchOpen) {
         searchOpen = false
@@ -257,6 +264,13 @@ fun ObsidianApp(vm: PlayerViewModel) {
                             onOpenViews = { menuOpen = true },
                             onBrowseLatest = { vm.setView(LibraryView.LATEST) },
                             onPlayList = { list, start, from -> vm.playList(list, start, from) },
+                            playlists = state.playlists,
+                            onNewPlaylist = { naming = NameTarget(null, null) },
+                            onPlaylistMenu = { playlistMenu = it },
+                            onMenuIn = { t, pid -> menuPlaylist = pid; menuTrack = t },
+                            jumpAlbum = jumpAlbum,
+                            jumpArtist = jumpArtist,
+                            onJumped = { jumpAlbum = null; jumpArtist = null },
                         )
                     }
                 }
@@ -344,6 +358,17 @@ fun ObsidianApp(vm: PlayerViewModel) {
                             onSleep = vm::setSleepTimer,
                             onSleepAfterSong = vm::setSleepAfterSong,
                             onClose = { expanded = false },
+                            speed = state.speed,
+                            onSpeed = vm::cycleSpeed,
+                            onRemoveQueued = vm::removeFromQueue,
+                            onQueuedToTop = vm::moveToTop,
+                            onArtist = {
+                                expanded = false
+                                searchOpen = false
+                                vm.setQuery("")
+                                homeTab = HomeTab.Artists
+                                jumpArtist = t.artist
+                            },
                             artModifier = art,
                         )
                     }
@@ -365,6 +390,53 @@ fun ObsidianApp(vm: PlayerViewModel) {
                 onFavorite = vm::toggleFavorite,
                 onShare = ::share,
                 onDismiss = { menuTrack = null },
+                onAddToPlaylist = { t -> menuTrack = null; pickTrack = t },
+                onGoAlbum = { t ->
+                    if (searchOpen) { searchOpen = false; vm.setQuery(""); keyboard?.hide() }
+                    homeTab = HomeTab.Albums; jumpAlbum = t.albumId
+                },
+                onGoArtist = { t ->
+                    if (searchOpen) { searchOpen = false; vm.setQuery(""); keyboard?.hide() }
+                    homeTab = HomeTab.Artists; jumpArtist = t.artist
+                },
+                onRemoveFromPlaylist = menuPlaylist?.let { pid -> { t: Track -> vm.removeFromPlaylist(pid, t) } },
+            )
+
+            PlaylistPicker(
+                track = pickTrack,
+                playlists = state.playlists,
+                onPick = { pl -> pickTrack?.let { vm.addToPlaylist(pl.id, it) }; pickTrack = null },
+                onNew = { naming = NameTarget(null, pickTrack); pickTrack = null },
+                onDismiss = { pickTrack = null },
+            )
+
+            PlaylistMenu(
+                playlist = playlistMenu,
+                onPlay = { pl ->
+                    val list = pl.trackIds.mapNotNull { id -> state.library.firstOrNull { it.id == id } }
+                    if (list.isNotEmpty()) vm.playList(list, list.first(), pl.name)
+                    playlistMenu = null
+                },
+                onRename = { pl -> naming = NameTarget(pl, null); playlistMenu = null },
+                onDelete = { pl -> vm.deletePlaylist(pl.id); playlistMenu = null },
+                onDismiss = { playlistMenu = null },
+            )
+
+            val nameTarget = naming
+            var lastNaming by remember { mutableStateOf<NameTarget?>(null) }
+            if (nameTarget != null) lastNaming = nameTarget
+            NameSheet(
+                visible = nameTarget != null,
+                title = if (lastNaming?.rename != null) "Rename playlist" else "New playlist",
+                initial = lastNaming?.rename?.name ?: "",
+                confirm = if (lastNaming?.rename != null) "Rename" else "Create",
+                onConfirm = { name ->
+                    val tgt = naming
+                    if (tgt?.rename != null) vm.renamePlaylist(tgt.rename.id, name) else vm.createPlaylist(name, tgt?.firstTrack)
+                    keyboard?.hide()
+                    naming = null
+                },
+                onDismiss = { naming = null; keyboard?.hide() },
             )
 
             // Short confirmation ("Playing next: ...") that drops in from the top.
@@ -396,3 +468,6 @@ fun ObsidianApp(vm: PlayerViewModel) {
 }
 
 private enum class Stage { None, Mini, Full }
+
+/** What the name sheet is for: a new playlist (optionally starting with [firstTrack]) or renaming [rename]. */
+private data class NameTarget(val rename: com.obsidian.music.data.Playlist?, val firstTrack: Track?)

@@ -52,6 +52,27 @@ class ShotTest {
         } } }
     }
 
+    @Test fun playlists() = paparazzi.snapshot {
+        androidx.compose.runtime.CompositionLocalProvider(LocalRiseIn provides false) { ObsidianTheme { ProvideSkin(accent) {
+            Box(Modifier.fillMaxSize()) {
+                SolidBackground(accent, 0.14f, 0.93f)
+                Column(Modifier.fillMaxSize().padding(top = 28.dp)) {
+                    TopBar(HomeTab.Playlists, {}, "", false, {}, {})
+                    Box(Modifier.weight(1f)) {
+                        LibraryScreen(
+                            tracks, emptySet(), PlayStats(), LibraryView.LATEST, "", null, false, HomeTab.Playlists, 0.dp, {}, {}, {}, {}, {}, { _, _, _ -> },
+                            playlists = listOf(
+                                com.obsidian.music.data.Playlist(1, "Night drive", tracks.take(4).map { it.id }),
+                                com.obsidian.music.data.Playlist(2, "Gym", tracks.drop(2).take(3).map { it.id }),
+                                com.obsidian.music.data.Playlist(3, "Empty one", emptyList()),
+                            ),
+                        )
+                    }
+                }
+            }
+        } } }
+    }
+
     @Test fun albums() = paparazzi.snapshot {
         androidx.compose.runtime.CompositionLocalProvider(LocalRiseIn provides false) { ObsidianTheme { ProvideSkin(accent) {
             Box(Modifier.fillMaxSize()) {

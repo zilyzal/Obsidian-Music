@@ -58,6 +58,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,15 +80,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.obsidian.music.data.LibraryView
 import com.obsidian.music.data.PlayStats
+import com.obsidian.music.data.Playlist
 import com.obsidian.music.data.Track
 import com.obsidian.music.data.arranged
 import com.obsidian.music.data.matching
 
-enum class HomeTab(val label: String) { Songs("Songs"), Albums("Albums"), Artists("Artists") }
+enum class HomeTab(val label: String) { Songs("Songs"), Albums("Albums"), Artists("Artists"), Playlists("Playlists") }
 
 private data class AlbumItem(val key: Long, val name: String, val artist: String, val cover: Track, val tracks: List<Track>)
 private data class ArtistItem(val name: String, val cover: Track, val tracks: List<Track>)
-private data class Page(val tab: HomeTab, val view: LibraryView, val album: Long?, val artist: String?)
+private data class Page(val tab: HomeTab, val view: LibraryView, val album: Long?, val artist: String?, val playlist: Long?)
 
 /** The three library tabs plus album and artist detail. Plain lazy lists: nothing here animates per row. */
 @Composable
@@ -105,13 +109,28 @@ fun LibraryScreen(
     onOpenViews: () -> Unit,
     onBrowseLatest: () -> Unit,
     onPlayList: (List<Track>, Track, String) -> Unit,
+    playlists: List<Playlist> = emptyList(),
+    onNewPlaylist: () -> Unit = {},
+    onPlaylistMenu: (Playlist) -> Unit = {},
+    /** Long-press menu that also knows which playlist (if any) the song was opened in. */
+    onMenuIn: (Track, Long?) -> Unit = { t, _ -> onMenu(t) },
+    /** Set by the app to open an album or artist page ("Go to album"); cleared with [onJumped]. */
+    jumpAlbum: Long? = null,
+    jumpArtist: String? = null,
+    onJumped: () -> Unit = {},
 ) {
     var openAlbum by rememberSaveable { mutableStateOf<Long?>(null) }
     var openArtist by rememberSaveable { mutableStateOf<String?>(null) }
+    var openPlaylist by rememberSaveable { mutableStateOf<Long?>(null) }
     val searching = query.isNotBlank()
-    val inDetailNow = openAlbum != null || openArtist != null
-    BackHandler(enabled = inDetailNow && !searching) { openAlbum = null; openArtist = null }
-    androidx.compose.runtime.LaunchedEffect(tab) { openAlbum = null; openArtist = null }
+    val inDetailNow = openAlbum != null || openArtist != null || openPlaylist != null
+    BackHandler(enabled = inDetailNow && !searching) { openAlbum = null; openArtist = null; openPlaylist = null }
+    androidx.compose.runtime.LaunchedEffect(tab) { openAlbum = null; openArtist = null; openPlaylist = null }
+    androidx.compose.runtime.LaunchedEffect(jumpAlbum, jumpArtist) {
+        if (jumpAlbum != null) { openArtist = null; openPlaylist = null; openAlbum = jumpAlbum; onJumped() }
+        else if (jumpArtist != null) { openAlbum = null; openPlaylist = null; openArtist = jumpArtist; onJumped() }
+    }
+    val byId = remember(library) { library.associateBy { it.id } }
 
     val albums = remember(library) {
         library.groupBy { it.albumId }.map { (id, list) ->
@@ -122,7 +141,7 @@ fun LibraryScreen(
     val artists = remember(library) {
         library.groupBy { it.artist }.map { (name, list) -> ArtistItem(name, list.first(), list) }.sortedBy { it.name.lowercase() }
     }
-    val page = Page(if (searching) HomeTab.Songs else tab, view, if (searching) null else openAlbum, if (searching) null else openArtist)
+    val page = Page(if (searching) HomeTab.Songs else tab, view, if (searching) null else openAlbum, if (searching) null else openArtist, if (searching) null else openPlaylist)
 
     AnimatedContent(
         targetState = page,
@@ -138,19 +157,42 @@ fun LibraryScreen(
         val album = p.album?.let { id -> albums.firstOrNull { it.key == id } }
         val artist = p.artist?.let { n -> artists.firstOrNull { it.name == n } }
         val detail = album ?: artist
-        val songs = remember(library, favorites, stats, p, query) {
+        val plist = p.playlist?.let { id -> playlists.firstOrNull { it.id == id } }
+        val songs = remember(library, favorites, stats, p, query, playlists) {
             when {
+                plist != null -> plist.trackIds.mapNotNull { byId[it] }
                 album != null -> album.tracks
                 artist != null -> artist.tracks
                 p.tab == HomeTab.Songs -> library.arranged(p.view, favorites, stats).matching(query)
                 else -> emptyList()
             }
         }
-        val from = album?.name ?: artist?.name ?: p.view.label
+        val from = album?.name ?: artist?.name ?: plist?.name ?: p.view.label
         val pad = PaddingValues(top = 8.dp, bottom = bottomPadding + 16.dp)
 
         when {
-            p.tab == HomeTab.Albums && detail == null -> LazyVerticalGrid(
+            p.tab == HomeTab.Playlists && plist == null -> LazyColumn(contentPadding = pad) {
+                item(key = "new", contentType = "new") {
+                    Row(
+                        Modifier.fillMaxWidth().height(64.dp).bouncyClick(0.97f, onNewPlaylist).padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(52.dp).skinBlock(RoundedCornerShape(10.dp)) { accent }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Add, null, tint = LocalSkin.current.onAccent, modifier = Modifier.size(26.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Text("New playlist", style = ObsidianType.RowTitle, color = Obsidian.TextPrimary)
+                    }
+                }
+                if (playlists.isEmpty()) item(key = "none", contentType = "empty") {
+                    StateCard(Icons.Rounded.PlaylistAdd, "No playlists yet", "Make one, then long-press any song and choose Add to playlist.", null, null, Modifier.padding(horizontal = 32.dp).padding(top = 32.dp))
+                }
+                itemsIndexed(playlists, key = { _, pl -> pl.id }, contentType = { _, _ -> "playlist" }) { i, pl ->
+                    PlaylistRow(pl, pl.trackIds.mapNotNull { byId[it] }, Modifier.then(if (i < 8) Modifier.riseIn(i, 24.dp) else Modifier), onMore = { onPlaylistMenu(pl) }) { openPlaylist = pl.id }
+                }
+            }
+
+            p.tab == HomeTab.Albums && detail == null && plist == null -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = bottomPadding + 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -161,12 +203,12 @@ fun LibraryScreen(
                 }
             }
 
-            p.tab == HomeTab.Artists && detail == null -> LazyColumn(contentPadding = pad) {
+            p.tab == HomeTab.Artists && detail == null && plist == null -> LazyColumn(contentPadding = pad) {
                 itemsIndexed(artists, key = { _, a -> a.name }, contentType = { _, _ -> "artist" }) { i, a -> ArtistRow(a, Modifier.then(if (i < 8) Modifier.riseIn(i, 24.dp) else Modifier)) { openArtist = a.name } }
             }
 
             else -> {
-            val az = p.view == LibraryView.AZ && detail == null && !searching && p.tab == HomeTab.Songs
+            val az = p.view == LibraryView.AZ && detail == null && plist == null && !searching && p.tab == HomeTab.Songs
             val entries: List<Any> = remember(songs, az) {
                 if (!az) songs else buildList {
                     var last: Char? = null
@@ -174,9 +216,12 @@ fun LibraryScreen(
                 }
             }
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-            val lead = (if (detail != null) 1 else 0) + (if (songs.isNotEmpty() && !searching) 1 else 0)
+            val lead = (if (detail != null || plist != null) 1 else 0) + (if (songs.isNotEmpty() && !searching) 1 else 0)
             Box(Modifier.fillMaxSize()) {
             LazyColumn(state = listState, contentPadding = pad) {
+                if (plist != null) item(key = "header", contentType = "header") {
+                    PlaylistHeader(plist.name, "${songs.size} songs", onBack = { openPlaylist = null }, onMore = { onPlaylistMenu(plist) })
+                }
                 if (detail != null) item(key = "header", contentType = "header") {
                     val title = album?.name ?: artist!!.name
                     val sub = if (album != null) "${album.artist} · ${songs.size} songs" else "${songs.size} songs"
@@ -186,7 +231,7 @@ fun LibraryScreen(
                 if (songs.isNotEmpty() && !searching) item(key = "actions", contentType = "actions") {
                     val mins = songs.sumOf { it.durationMs } / 60_000L
                     val summary = "${songs.size} songs · " + if (mins >= 60) "${mins / 60} h ${mins % 60} min" else "$mins min"
-                    if (detail == null) {
+                    if (detail == null && plist == null) {
                         ListHeader(
                             view = p.view.label, summary = summary, onOpenViews = onOpenViews,
                             onShuffle = { val mixed = songs.shuffled(); onPlayList(mixed, mixed.first(), from) },
@@ -204,6 +249,7 @@ fun LibraryScreen(
                 if (songs.isEmpty()) item(key = "empty", contentType = "empty") {
                     val (icon, ttl, body) = when {
                         searching -> Triple(Icons.Rounded.SearchOff, "No matches", "Nothing in ${p.view.label} matches “${query.trim()}”.")
+                        plist != null -> Triple(Icons.Rounded.PlaylistAdd, "Empty playlist", "Long-press a song and choose Add to playlist.")
                         p.view == LibraryView.FAVORITES -> Triple(Icons.Rounded.Star, "Nothing starred yet", "Open a song's player and tap the star to keep it here.")
                         p.view == LibraryView.RECENT || p.view == LibraryView.MOST_PLAYED -> Triple(Icons.Rounded.PlayCircle, "Nothing played yet", "Songs you listen to show up here.")
                         else -> Triple(Icons.Rounded.MusicNote, "No songs", "There is nothing in this view.")
@@ -218,8 +264,8 @@ fun LibraryScreen(
                         val isCurrent = track.id == current?.id
                         SongRow(
                             track, isCurrent, isPlaying && isCurrent, index,
-                            onClick = { if (detail != null) onPlayList(songs, track, from) else onPlay(track) },
-                            onLongClick = { onMenu(track) },
+                            onClick = { if (detail != null || plist != null) onPlayList(songs, track, from) else onPlay(track) },
+                            onLongClick = { onMenuIn(track, plist?.id) },
                             onSwipeNext = { onPlayNext(track) },
                         )
                     }
@@ -236,6 +282,38 @@ fun LibraryScreen(
             }
         }
       }
+    }
+}
+
+@Composable
+private fun PlaylistHeader(title: String, subtitle: String, onBack: () -> Unit, onMore: () -> Unit) {
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.offset(x = (-12).dp), onClick = onBack)
+            Spacer(Modifier.weight(1f))
+            IconAction(Icons.Rounded.MoreVert, "Playlist options", Modifier.offset(x = 12.dp), onClick = onMore)
+        }
+        Text(title, style = ObsidianType.Display, color = Obsidian.TextPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun PlaylistRow(playlist: Playlist, tracks: List<Track>, modifier: Modifier = Modifier, onMore: () -> Unit, onClick: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().height(70.dp).bouncyClick(0.97f, onClick).padding(start = 20.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (tracks.isNotEmpty()) Artwork(tracks.first(), RoundedCornerShape(10.dp), Modifier.size(54.dp))
+        else Box(Modifier.size(54.dp).skinBlock(RoundedCornerShape(10.dp)) { container }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.PlaylistPlay, null, tint = Obsidian.TextSecondary, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(playlist.name, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${tracks.size} songs", style = ObsidianType.RowSub, color = Obsidian.TextSecondary)
+        }
+        IconAction(Icons.Rounded.MoreVert, "Playlist options", onClick = onMore)
     }
 }
 
