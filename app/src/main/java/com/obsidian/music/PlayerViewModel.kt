@@ -171,7 +171,20 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
+        private var errorsInRow = 0
+
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            // A file that was deleted or is damaged: skip it instead of stopping the music.
+            val c = controller ?: return
+            if (++errorsInRow > 5 || c.mediaItemCount < 2) return
+            c.seekToNextMediaItem()
+            c.prepare()
+            c.play()
+            showToast("Skipped a song that can't be played")
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            errorsInRow = 0
             countedId = -1L
             controller?.let(::refillQueue)
 

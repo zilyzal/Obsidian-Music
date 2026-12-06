@@ -58,6 +58,7 @@ internal fun LibraryView.icon(): ImageVector = when (this) {
     LibraryView.AZ -> Icons.Rounded.SortByAlpha
     LibraryView.OLDEST -> Icons.Rounded.Update
     LibraryView.LONGEST -> Icons.Rounded.Timer
+    LibraryView.NEVER -> Icons.Rounded.Album
 }
 
 /** Picks how the Songs tab is arranged or filtered. */

@@ -220,7 +220,7 @@ fun LibraryScreen(
             Box(Modifier.fillMaxSize()) {
             LazyColumn(state = listState, contentPadding = pad) {
                 if (plist != null) item(key = "header", contentType = "header") {
-                    PlaylistHeader(plist.name, "${songs.size} songs", onBack = { openPlaylist = null }, onMore = { onPlaylistMenu(plist) })
+                    PlaylistHeader(plist.name, "${songs.size} songs" + songs.sumOf { it.durationMs }.let { ms -> val m = (ms / 60000).toInt(); if (m <= 0) "" else " · " + if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" }, onBack = { openPlaylist = null }, onMore = { onPlaylistMenu(plist) })
                 }
                 if (detail != null) item(key = "header", contentType = "header") {
                     val title = album?.name ?: artist!!.name
