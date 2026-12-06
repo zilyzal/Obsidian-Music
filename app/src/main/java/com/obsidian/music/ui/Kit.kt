@@ -175,6 +175,7 @@ fun BottomSheet(
     val drag = remember { androidx.compose.animation.core.Animatable(0f) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val dismissPx = with(androidx.compose.ui.platform.LocalDensity.current) { 110.dp.toPx() }
     androidx.compose.runtime.LaunchedEffect(visible) { if (visible) drag.snapTo(0f) }
     val dragState = androidx.compose.foundation.gestures.rememberDraggableState { d ->
         scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) }
@@ -212,7 +213,7 @@ fun BottomSheet(
                             state = dragState,
                             orientation = androidx.compose.foundation.gestures.Orientation.Vertical,
                             onDragStopped = { v ->
-                                if (v > 1100f || drag.value > 110.dp.toPx()) {
+                                if (v > 1100f || drag.value > dismissPx) {
                                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
                                     onDismiss()
                                 } else {
