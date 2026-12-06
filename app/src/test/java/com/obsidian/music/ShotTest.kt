@@ -53,7 +53,7 @@ class ShotTest {
     }
 
     @Test fun albums() = paparazzi.snapshot {
-        ObsidianTheme { ProvideSkin(accent) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalRiseIn provides false) { ObsidianTheme { ProvideSkin(accent) {
             Box(Modifier.fillMaxSize()) {
                 SolidBackground(accent, 0.14f, 0.93f)
                 Column(Modifier.fillMaxSize().padding(top = 28.dp)) {
@@ -63,11 +63,11 @@ class ShotTest {
                     }
                 }
             }
-        } }
+        } } }
     }
 
     @Test fun player() = paparazzi.snapshot {
-        ObsidianTheme { ProvideSkin(teal) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalRiseIn provides false) { ObsidianTheme { ProvideSkin(teal) {
             NowPlaying(
                 track = tracks[2], previous = tracks[1], next = tracks[3], isPlaying = true, shuffle = true, repeatOne = false,
                 favorite = true, accent = teal, playingFrom = "Latest", durationMs = tracks[2].durationMs,
@@ -75,10 +75,10 @@ class ShotTest {
                 onSeek = {}, onToggle = {}, onNext = {}, onPrevious = {}, onSkipNext = {}, onSkipBack = {},
                 onShuffle = {}, onRepeat = {}, onFavorite = {}, onJumpTo = {}, onSleep = {}, onSleepAfterSong = {}, onClose = {},
             )
-        } }
+        } } }
     }
 
     @Test fun welcome() = paparazzi.snapshot {
-        ObsidianTheme { ProvideSkin(accent) { Box(Modifier.fillMaxSize()) { SolidBackground(accent, 0.5f, 0.3f); WelcomeScreen(false) {} } } }
+        androidx.compose.runtime.CompositionLocalProvider(LocalRiseIn provides false) { ObsidianTheme { ProvideSkin(accent) { Box(Modifier.fillMaxSize()) { SolidBackground(accent, 0.5f, 0.3f); WelcomeScreen(false) {} } } } }
     }
 }
