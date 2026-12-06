@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 
 /**
  * The only thing above the list: the three sections as big type, and search. The chosen section
@@ -93,7 +95,7 @@ fun TopBar(
             }
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     HomeTab.values().forEach { t -> TabLabel(t, t == tab) { onTab(t) } }
                 }
                 IconAction(Icons.Rounded.Search, "Search") { onSearchOpenChange(true) }
@@ -106,7 +108,9 @@ fun TopBar(
 private fun TabLabel(tab: HomeTab, selected: Boolean, onClick: () -> Unit) {
     val skin = LocalSkin.current
     val on by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "tabOn")
-    Box(Modifier.bouncyClick(0.92f, onClick).padding(vertical = 8.dp)) {
+    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    androidx.compose.runtime.LaunchedEffect(selected) { if (selected) bring.bringIntoView() }
+    Box(Modifier.bringIntoViewRequester(bring).bouncyClick(0.92f, onClick).padding(vertical = 8.dp)) {
         Text(
             tab.label,
             style = ObsidianType.Tab,
