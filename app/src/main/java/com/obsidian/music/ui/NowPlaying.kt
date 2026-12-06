@@ -130,26 +130,51 @@ fun NowPlaying(
     val scope = rememberCoroutineScope()
     var sheet by remember { mutableIntStateOf(0) } // 0 none, 1 up next, 2 sleep
     val pull = remember { Animatable(0f) }
-    BackHandler(onBack = onClose)
+    val back = remember { Animatable(0f) }
+    val tapFeel = LocalHapticFeedback.current
+    // System back gesture: the player shrinks as the finger travels; release commits, cancel springs back.
+    androidx.activity.compose.PredictiveBackHandler { progress ->
+        try {
+            progress.collect { e -> back.snapTo(e.progress) }
+            onClose()
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            back.animateTo(0f, MotionSpecs.settle())
+        }
+    }
 
     Box(modifier.fillMaxSize()) {
         SolidBackground(accent, 0.5f, 0.32f)
         Column(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { translationY = pull.value }
+                .graphicsLayer {
+                    // Shrinks a little with the pull (rubber-band) and with the back gesture.
+                    val s = 1f - (pull.value / 2400f).coerceAtMost(0.05f) - 0.08f * back.value
+                    scaleX = s; scaleY = s
+                    translationY = pull.value + back.value * 24.dp.toPx()
+                    shape = RoundedCornerShape((28f * maxOf(back.value, (pull.value / 400f).coerceAtMost(1f))).dp)
+                    clip = back.value > 0f || pull.value > 0f
+                }
                 .pointerInput(Unit) {
+                    val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                    var armed = false
                     detectVerticalDragGestures(
+                        onDragStart = { tracker.resetTracking(); armed = false },
                         onVerticalDrag = { change, dy ->
                             change.consume()
-                            scope.launch { pull.snapTo((pull.value + dy).coerceAtLeast(0f)) }
+                            tracker.addPosition(change.uptimeMillis, change.position)
+                            val next = (pull.value + dy * (if (pull.value > 300.dp.toPx()) 0.6f else 1f)).coerceAtLeast(0f)
+                            val over = next > 150.dp.toPx()
+                            if (over != armed) { armed = over; tapFeel.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
+                            scope.launch { pull.snapTo(next) }
                         },
                         onDragEnd = {
+                            val v = tracker.calculateVelocity().y
                             scope.launch {
-                                if (pull.value > 150.dp.toPx()) onClose() else pull.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 400f))
+                                if (v > 1400f || pull.value > 150.dp.toPx()) onClose() else pull.animateTo(0f, MotionSpecs.settle())
                             }
                         },
-                        onDragCancel = { scope.launch { pull.animateTo(0f) } },
+                        onDragCancel = { scope.launch { pull.animateTo(0f, MotionSpecs.settle()) } },
                     )
                 },
         ) {
@@ -189,7 +214,7 @@ fun NowPlaying(
                 AnimatedContent(
                     targetState = track,
                     contentKey = { it.id },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().riseIn(0, 16.dp),
                     transitionSpec = {
                         (fadeIn(tween(200, delayMillis = 60)) + slideInVertically(spring(stiffness = 500f)) { it / 3 }) togetherWith
                             (fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 3 })
@@ -203,14 +228,16 @@ fun NowPlaying(
                 }
 
                 Spacer(Modifier.weight(1f))
-                SeekBar(positionProvider, durationMs, onSeek)
-                TimeRow(positionProvider, durationMs)
+                Column(Modifier.riseIn(1, 16.dp)) {
+                    SeekBar(positionProvider, durationMs, onSeek)
+                    TimeRow(positionProvider, durationMs)
+                }
                 Spacer(Modifier.height(6.dp))
 
                 val tap = LocalHapticFeedback.current
                 fun buzz(t: HapticFeedbackType) = tap.performHapticFeedback(t)
                 // Shuffle, previous, play, next, favourite
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().riseIn(2, 16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     IconAction(Icons.Rounded.Shuffle, if (shuffle) "Shuffle on" else "Shuffle off", on = shuffle) { buzz(if (shuffle) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn); onShuffle() }
                     IconAction(Icons.Rounded.SkipPrevious, "Previous", size = 60.dp, iconSize = 38.dp) { buzz(HapticFeedbackType.SegmentTick); onPrevious() }
                     PlayButton(isPlaying) { buzz(HapticFeedbackType.SegmentTick); onToggle() }
@@ -219,7 +246,7 @@ fun NowPlaying(
                 }
 
                 Spacer(Modifier.weight(1f))
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth().riseIn(3, 16.dp).padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     UtilItem(if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (repeatOne) "Repeat song" else "Repeat", repeatOne) { buzz(if (repeatOne) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn); onRepeat() }
                     UtilItem(Icons.Rounded.Bedtime, "Sleep", sleepAtMs != null || sleepAfterSong) { sheet = 2 }
                     UtilItem(Icons.Rounded.QueueMusic, "Up next", false) { sheet = 1 }
