@@ -66,6 +66,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -133,6 +134,7 @@ fun LibraryScreen(
         },
         label = "libraryPage",
     ) { p ->
+      androidx.compose.runtime.CompositionLocalProvider(LocalPageScope provides this) {
         val album = p.album?.let { id -> albums.firstOrNull { it.key == id } }
         val artist = p.artist?.let { n -> artists.firstOrNull { it.name == n } }
         val detail = album ?: artist
@@ -155,12 +157,12 @@ fun LibraryScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 gridItemsIndexed(albums, key = { _, a -> a.key }, contentType = { _, _ -> "album" }) { i, a ->
-                    AlbumCard(a) { openAlbum = a.key }
+                    AlbumCard(a, Modifier.then(if (i < 8) Modifier.riseIn(i, 28.dp) else Modifier)) { openAlbum = a.key }
                 }
             }
 
             p.tab == HomeTab.Artists && detail == null -> LazyColumn(contentPadding = pad) {
-                itemsIndexed(artists, key = { _, a -> a.name }, contentType = { _, _ -> "artist" }) { _, a -> ArtistRow(a) { openArtist = a.name } }
+                itemsIndexed(artists, key = { _, a -> a.name }, contentType = { _, _ -> "artist" }) { i, a -> ArtistRow(a, Modifier.then(if (i < 8) Modifier.riseIn(i, 24.dp) else Modifier)) { openArtist = a.name } }
             }
 
             else -> {
@@ -179,7 +181,7 @@ fun LibraryScreen(
                     val title = album?.name ?: artist!!.name
                     val sub = if (album != null) "${album.artist} · ${songs.size} songs" else "${songs.size} songs"
                     val cover = album?.cover ?: artist!!.cover
-                    DetailHeader(title, sub, cover) { openAlbum = null; openArtist = null }
+                    DetailHeader(title, sub, cover, if (album != null) "album-${album.key}" else "artist-${artist!!.name}") { openAlbum = null; openArtist = null }
                 }
                 if (songs.isNotEmpty() && !searching) item(key = "actions", contentType = "actions") {
                     val mins = songs.sumOf { it.durationMs } / 60_000L
@@ -233,16 +235,17 @@ fun LibraryScreen(
             }
             }
         }
+      }
     }
 }
 
 @Composable
-private fun DetailHeader(title: String, subtitle: String, cover: Track, onBack: () -> Unit) {
+private fun DetailHeader(title: String, subtitle: String, cover: Track, sharedKey: String, onBack: () -> Unit) {
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
         IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.offset(x = (-12).dp), onClick = onBack)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            Artwork(cover, RoundedCornerShape(12.dp), Modifier.size(124.dp))
+            Artwork(cover, RoundedCornerShape(12.dp), Modifier.sharedCover(sharedKey).size(124.dp))
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, style = ObsidianType.Display, color = Obsidian.TextPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -280,6 +283,10 @@ private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, index:
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val shape = androidx.compose.ui.graphics.RectangleShape
+    // The accent bar sweeps in from the left when this song becomes the current one.
+    val wipe = if (isCurrent) remember { androidx.compose.animation.core.Animatable(0f) } else null
+    if (wipe != null) androidx.compose.runtime.LaunchedEffect(Unit) { wipe.animateTo(1f, MotionSpecs.enter()) }
+    val inked = isCurrent && (wipe?.value ?: 1f) > 0.35f
     val swipe = androidx.compose.material3.rememberSwipeToDismissBoxState(
         confirmValueChange = { v ->
             if (v == androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd) {
@@ -312,7 +319,7 @@ private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, index:
             .fillMaxWidth()
             .height(70.dp)
             .then(if (index < 10) Modifier.riseIn(index, 28.dp) else Modifier)
-            .then(if (isCurrent) Modifier.skinBlock(shape) { accent } else Modifier.graphicsLayer { if (pressed) alpha = 0.6f })
+            .then(if (isCurrent) Modifier.drawBehind { drawRect(skin.accent, size = androidx.compose.ui.geometry.Size(size.width * (wipe?.value ?: 1f), size.height)) } else Modifier.graphicsLayer { if (pressed) alpha = 0.6f })
             .combinedClickable(
                 interactionSource = source, indication = null,
                 onClick = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onClick() },
@@ -324,11 +331,11 @@ private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, index:
         Artwork(track, RoundedCornerShape(10.dp), Modifier.size(52.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(track.title, style = ObsidianType.RowTitle, color = if (isCurrent) skin.onAccent else Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, style = ObsidianType.RowSub, color = if (isCurrent) skin.onAccent.copy(alpha = 0.7f) else Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.title, style = ObsidianType.RowTitle, color = if (inked) skin.onAccent else Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, style = ObsidianType.RowSub, color = if (inked) skin.onAccent.copy(alpha = 0.7f) else Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
-        if (isCurrent) Equalizer(isPlaying, skin.onAccent)
+        if (isCurrent) Equalizer(isPlaying, if (inked) skin.onAccent else Obsidian.TextPrimary)
         else Text(formatTime(track.durationMs), style = ObsidianType.Duration, color = Obsidian.TextTertiary)
     }
     }
@@ -337,19 +344,19 @@ private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, index:
 @Composable
 private fun AlbumCard(album: AlbumItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(modifier.fillMaxWidth().bouncyClick(0.95f, onClick)) {
-        Artwork(album.cover, RoundedCornerShape(10.dp), Modifier.fillMaxWidth().aspectRatio(1f))
+        Artwork(album.cover, RoundedCornerShape(10.dp), Modifier.sharedCover("album-${album.key}").fillMaxWidth().aspectRatio(1f))
         Text(album.name, style = ObsidianType.Pill.copy(fontSize = 16.sp, lineHeight = 20.sp), color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
         Text(album.artist, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
     }
 }
 
 @Composable
-private fun ArtistRow(artist: ArtistItem, onClick: () -> Unit) {
+private fun ArtistRow(artist: ArtistItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(70.dp).bouncyClick(0.97f, onClick).padding(horizontal = 20.dp),
+        modifier.fillMaxWidth().height(70.dp).bouncyClick(0.97f, onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(artist.cover, CircleShape, Modifier.size(54.dp))
+        Artwork(artist.cover, CircleShape, Modifier.sharedCover("artist-${artist.name}").size(54.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(artist.name, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)

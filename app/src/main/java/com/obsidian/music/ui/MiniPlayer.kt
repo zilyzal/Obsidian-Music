@@ -52,6 +52,7 @@ fun MiniPlayer(
     artModifier: Modifier = Modifier,
 ) {
     val skin = LocalSkin.current
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     // An edge-to-edge bar docked to the bottom; its colour runs behind the navigation bar.
     Box(
         modifier
@@ -100,7 +101,7 @@ fun MiniPlayer(
                 Modifier
                     .padding(end = 16.dp)
                     .size(46.dp)
-                    .bouncyClick(0.88f, onToggle)
+                    .bouncyClick(0.88f) { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick); onToggle() }
                     .skinBlock(RoundedCornerShape(15.dp)) { onAccent },
                 contentAlignment = Alignment.Center,
             ) {

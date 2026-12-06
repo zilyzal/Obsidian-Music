@@ -19,8 +19,8 @@ android {
         applicationId = "com.obsidian.music"
         minSdk = 36
         targetSdk = 36
-        versionCode = 27
-        versionName = "7.0.0"
+        versionCode = 28
+        versionName = "8.0.0"
     }
 
     // A fixed key (written from a repository secret by CI) so every release installs over the last.
