@@ -21,6 +21,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,6 +49,9 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
@@ -136,12 +141,21 @@ fun NowPlaying(
     onRemoveQueued: (QueueEntry) -> Unit = {},
     onQueuedToTop: (QueueEntry) -> Unit = {},
     onArtist: () -> Unit = {},
+    fx: com.obsidian.music.Fx = com.obsidian.music.Fx(),
+    onEqEnabled: (Boolean) -> Unit = {},
+    onSkipSilence: (Boolean) -> Unit = {},
+    onEqLevels: (List<Int>) -> Unit = {},
+    onSpeedSet: (Float) -> Unit = {},
+    onClearQueue: () -> Unit = {},
+    onSaveQueue: () -> Unit = {},
+    onShuffleQueue: () -> Unit = {},
 ) {
     val skin = LocalSkin.current
     val scope = rememberCoroutineScope()
-    var sheet by remember { mutableIntStateOf(0) } // 0 none, 1 up next, 2 sleep
+    var sheet by remember { mutableIntStateOf(0) } // 0 none, 1 up next, 2 sleep, 3 sound
     val pull = remember { Animatable(0f) }
     val back = remember { Animatable(0f) }
+    val heart = remember { Animatable(0f) }
     val tapFeel = LocalHapticFeedback.current
     // System back gesture: the player shrinks as the finger travels; release commits, cancel springs back.
     androidx.activity.compose.PredictiveBackHandler { progress ->
@@ -194,8 +208,24 @@ fun NowPlaying(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)),
+                    .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
+                    .pointerInput(favorite) {
+                        detectTapGestures(onDoubleTap = {
+                            if (!favorite) { tapFeel.performHapticFeedback(HapticFeedbackType.Confirm); onFavorite() }
+                            scope.launch { heart.snapTo(0f); heart.animateTo(1f, tween(650, easing = MotionSpecs.EaseOut)) }
+                        })
+                    },
             ) {
+                // Double-tap the cover: a star pops up, and the song is favourited.
+                Icon(
+                    Icons.Rounded.Star, null, tint = LocalSkin.current.accent2,
+                    modifier = Modifier.align(Alignment.Center).size(110.dp).graphicsLayer {
+                        val f = heart.value
+                        val sc = 0.4f + 0.9f * (1f - (1f - f) * (1f - f))
+                        scaleX = sc; scaleY = sc
+                        alpha = if (f <= 0f || f >= 1f) 0f else 1f - f * f
+                    },
+                )
                 TrackPager(
                     previous = previous, current = track, next = next,
                     onPrevious = onSkipBack, onNext = onSkipNext,
@@ -280,19 +310,30 @@ fun NowPlaying(
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth().riseIn(3, 16.dp).padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     UtilItem(if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (repeatOne) "Song" else "Repeat", repeatOne) { buzz(if (repeatOne) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn); onRepeat() }
-                    UtilItem(Icons.Rounded.Speed, speedLabel(speed), speed != 1f) { buzz(HapticFeedbackType.SegmentTick); onSpeed() }
+                    UtilItem(Icons.Rounded.Tune, if (speed != 1f) speedLabel(speed) else "Sound", speed != 1f || fx.enabled || fx.skip) { buzz(HapticFeedbackType.SegmentTick); sheet = 3 }
                     UtilItem(Icons.Rounded.Bedtime, "Sleep", sleepAtMs != null || sleepAfterSong) { sheet = 2 }
-                    UtilItem(Icons.Rounded.QueueMusic, "Up next", false) { sheet = 1 }
+                    UtilItem(Icons.Rounded.QueueMusic, "Queue", false) { sheet = 1 }
                 }
             }
         }
+
+        SoundSheet(
+            visible = sheet == 3, onDismiss = { sheet = 0 },
+            speed = speed, fx = fx,
+            onSpeed = onSpeedSet, onSkip = onSkipSilence, onEq = onEqEnabled, onLevels = onEqLevels,
+        )
 
         BottomSheet(
             visible = sheet == 1, onDismiss = { sheet = 0 },
             title = "Up next",
             subtitle = if (upNext.isEmpty()) "Nothing queued after this song" else "${upNext.size} songs",
         ) {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            if (upNext.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BlockButton("Clear", null, Modifier.weight(1f), bright = false) { onClearQueue() }
+                BlockButton("Mix", null, Modifier.weight(1f), bright = false) { onShuffleQueue() }
+                BlockButton("Save", null, Modifier.weight(1f), bright = false) { onSaveQueue() }
+            }
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
                 items(upNext, key = { it.windowIndex }) { e ->
                     Row(
                         Modifier
@@ -324,7 +365,7 @@ fun NowPlaying(
             },
         ) {
             Column {
-                listOf(15, 30, 45, 60).forEachIndexed { i, m -> SheetRow("$m minutes", null, index = i) { onSleep(m); sheet = 0 } }
+                listOf(5, 15, 30, 45, 60, 90).forEachIndexed { i, m -> SheetRow("$m minutes", null, index = i) { onSleep(m); sheet = 0 } }
                 SheetRow("End of this song", null, selected = sleepAfterSong) { onSleepAfterSong(); sheet = 0 }
                 if (sleepAfterSong || leftMin != null) SheetRow("Turn off", null) { onSleep(0); sheet = 0 }
             }
@@ -376,10 +417,16 @@ private fun UtilItem(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
 
 @Composable
 private fun TimeRow(positionProvider: () -> Long, durationMs: Long) {
+    var remaining by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         val p = positionProvider()
         Text(formatTime(p), style = ObsidianType.Duration, color = Obsidian.TextSecondary)
-        Text(formatTime(durationMs), style = ObsidianType.Duration, color = Obsidian.TextSecondary)
+        // Tap the end time to count down instead.
+        Text(
+            if (remaining) "-" + formatTime((durationMs - p).coerceAtLeast(0L)) else formatTime(durationMs),
+            style = ObsidianType.Duration, color = Obsidian.TextSecondary,
+            modifier = Modifier.bouncyClick(0.94f) { remaining = !remaining },
+        )
     }
 }
 
@@ -467,5 +514,108 @@ private fun StarButton(favorite: Boolean, onClick: () -> Unit) {
             if (favorite) "Remove from favorites" else "Add to favorites",
             on = favorite, onClick = onClick,
         )
+    }
+}
+
+private fun bandLabel(milliHz: Int): String {
+    val hz = milliHz / 1000
+    return if (hz >= 1000) "%.1f kHz".format(hz / 1000f).replace(".0 ", " ") else "$hz Hz"
+}
+
+/** Speed, skip silence and the equalizer in one sheet. */
+@Composable
+private fun SoundSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    speed: Float,
+    fx: com.obsidian.music.Fx,
+    onSpeed: (Float) -> Unit,
+    onSkip: (Boolean) -> Unit,
+    onEq: (Boolean) -> Unit,
+    onLevels: (List<Int>) -> Unit,
+) {
+    val skin = LocalSkin.current
+    val haptics = LocalHapticFeedback.current
+    BottomSheet(visible, onDismiss, title = "Sound") {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            Text("Speed", style = ObsidianType.Caption, color = Obsidian.TextSecondary)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { v ->
+                    val sel = kotlin.math.abs(v - speed) < 0.01f
+                    Box(
+                        Modifier.weight(1f).height(42.dp)
+                            .skinBlock(RoundedCornerShape(12.dp)) { if (sel) accent else containerHigh }
+                            .bouncyClick(0.94f) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onSpeed(v) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(speedLabel(v), style = ObsidianType.Pill, color = if (sel) skin.onAccent else Obsidian.TextPrimary) }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            SoundSwitch("Skip silence", fx.skip) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onSkip(!fx.skip) }
+            if (!fx.available) {
+                Text("Equalizer isn't available on this device", style = ObsidianType.Caption, color = Obsidian.TextSecondary, modifier = Modifier.padding(vertical = 12.dp))
+            } else {
+                SoundSwitch("Equalizer", fx.enabled) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); onEq(!fx.enabled) }
+                val n = fx.levels.size
+                var levels by remember(n) { mutableStateOf(fx.levels) }
+                fun preset(f: (Float) -> Float) {
+                    levels = List(n) { i ->
+                        val t = if (n <= 1) 0.5f else i / (n - 1f)
+                        (f(t) * fx.max).toInt().coerceIn(fx.min, fx.max)
+                    }
+                    if (!fx.enabled) onEq(true)
+                    onLevels(levels)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf<Pair<String, (Float) -> Float>>(
+                        "Flat" to { _ -> 0f },
+                        "Bass" to { t -> 0.7f - t },
+                        "Vocal" to { t -> 0.5f - 1.4f * kotlin.math.abs(t - 0.5f) },
+                        "Treble" to { t -> t - 0.3f },
+                        "Loud" to { t -> 0.7f * kotlin.math.abs(2 * t - 1f) - 0.1f },
+                    ).forEach { (name, f) ->
+                        Box(
+                            Modifier.weight(1f).height(38.dp).skinBlock(RoundedCornerShape(12.dp)) { containerHigh }
+                                .bouncyClick(0.94f) { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); preset(f) },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(name, style = ObsidianType.Caption, color = Obsidian.TextPrimary) }
+                    }
+                }
+                Column(Modifier.graphicsLayer { alpha = if (fx.enabled) 1f else 0.45f }) {
+                    levels.forEachIndexed { i, lv ->
+                        Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(bandLabel(fx.freqs.getOrElse(i) { 0 }), style = ObsidianType.Caption, color = Obsidian.TextSecondary, modifier = Modifier.width(64.dp))
+                            androidx.compose.material3.Slider(
+                                value = lv.toFloat().coerceIn(fx.min.toFloat(), fx.max.toFloat()),
+                                onValueChange = { nv ->
+                                    levels = levels.toMutableList().also { it[i] = nv.toInt() }
+                                    if (!fx.enabled) onEq(true)
+                                    onLevels(levels)
+                                },
+                                valueRange = fx.min.toFloat()..fx.max.toFloat(),
+                                colors = androidx.compose.material3.SliderDefaults.colors(
+                                    thumbColor = skin.accent, activeTrackColor = skin.accent,
+                                    inactiveTrackColor = skin.containerHigh,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoundSwitch(label: String, on: Boolean, onClick: () -> Unit) {
+    val skin = LocalSkin.current
+    Row(Modifier.fillMaxWidth().height(52.dp).bouncyClick(0.98f, onClick), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, modifier = Modifier.weight(1f))
+        Box(Modifier.size(width = 46.dp, height = 28.dp).skinBlock(RoundedCornerShape(14.dp)) { if (on) accent else containerHigh }) {
+            val x by androidx.compose.animation.core.animateDpAsState(if (on) 20.dp else 2.dp, MotionSpecs.settle(), label = "sw")
+            Box(Modifier.offset(x = x, y = 2.dp).size(24.dp).background(if (on) skin.onAccent else Obsidian.TextSecondary, CircleShape))
+        }
     }
 }

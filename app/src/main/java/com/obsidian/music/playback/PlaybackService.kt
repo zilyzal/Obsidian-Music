@@ -2,7 +2,12 @@ package com.obsidian.music.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
 import androidx.media3.common.AudioAttributes
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -18,6 +23,7 @@ import com.obsidian.music.MainActivity
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
+    private var fx: SoundEffects? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -38,6 +44,13 @@ class PlaybackService : MediaSessionService() {
                 playWhenReady = false
             }
 
+        val effects = SoundEffects(this) { player.skipSilenceEnabled = it }
+        fx = effects
+        effects.attach(player.audioSessionId)
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) = effects.attach(audioSessionId)
+        })
+
         val openApp = PendingIntent.getActivity(
             this,
             0,
@@ -47,6 +60,25 @@ class PlaybackService : MediaSessionService() {
 
         session = MediaSession.Builder(this, player)
             .setSessionActivity(openApp)
+            .setCallback(object : MediaSession.Callback {
+                override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+                    val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                        .add(SessionCommand(SoundEffects.GET, Bundle.EMPTY))
+                        .add(SessionCommand(SoundEffects.SET, Bundle.EMPTY))
+                        .build()
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                        .setAvailableSessionCommands(commands).build()
+                }
+
+                override fun onCustomCommand(
+                    session: MediaSession, controller: MediaSession.ControllerInfo,
+                    customCommand: SessionCommand, args: Bundle,
+                ): ListenableFuture<SessionResult> {
+                    val f = fx ?: return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_UNKNOWN))
+                    if (customCommand.customAction == SoundEffects.SET) f.apply(args)
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, f.state()))
+                }
+            })
             .build()
     }
 
@@ -61,6 +93,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        fx?.release()
+        fx = null
         session?.run {
             player.release()
             release()

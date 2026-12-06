@@ -2,6 +2,7 @@ package com.obsidian.music
 
 import android.app.Application
 import android.content.ComponentName
+import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -36,6 +37,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Equalizer and skip-silence as reported by the service. */
+data class Fx(
+    val available: Boolean = false,
+    val enabled: Boolean = false,
+    val skip: Boolean = false,
+    val min: Int = -1500,
+    val max: Int = 1500,
+    val freqs: List<Int> = emptyList(),
+    val levels: List<Int> = emptyList(),
+)
+
 data class PlayerUiState(
     val loading: Boolean = true,
     /** Every song on the phone, newest first. */
@@ -47,6 +59,8 @@ data class PlayerUiState(
     val playlists: List<Playlist> = emptyList(),
     /** Playback speed, 1.0 is normal. */
     val speed: Float = 1f,
+    val fx: Fx = Fx(),
+    val info: List<Pair<String, String>>? = null,
     val stats: PlayStats = PlayStats(),
     val current: Track? = null,
     val isPlaying: Boolean = false,
@@ -97,9 +111,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val statsStore = PlayStatsStore(app)
     private val sessionStore = SessionStore(app)
     private val playlistStore = PlaylistStore(app)
+    private val uiPrefs = app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
 
     private val _state = MutableStateFlow(
-        PlayerUiState(favorites = favoritesStore.load(), stats = statsStore.load(), playlists = playlistStore.load())
+        PlayerUiState(favorites = favoritesStore.load(), stats = statsStore.load(), playlists = playlistStore.load(),
+            view = runCatching { LibraryView.valueOf(uiPrefs.getString("view", "")!!) }.getOrDefault(LibraryView.LATEST))
     )
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
@@ -155,7 +171,20 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
+        private var errorsInRow = 0
+
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            // A file that was deleted or is damaged: skip it instead of stopping the music.
+            val c = controller ?: return
+            if (++errorsInRow > 5 || c.mediaItemCount < 2) return
+            c.seekToNextMediaItem()
+            c.prepare()
+            c.play()
+            showToast("Skipped a song that can't be played")
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            errorsInRow = 0
             countedId = -1L
             controller?.let(::refillQueue)
 
@@ -179,6 +208,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 c.addListener(playerListener)
                 restoreSessionIfNeeded()
                 syncFromPlayer(c)
+                sendFx(Bundle.EMPTY, get = true)
             }, ContextCompat.getMainExecutor(app))
         }
     }
@@ -270,6 +300,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setView(view: LibraryView) {
+        uiPrefs.edit().putString("view", view.name).apply()
         _state.update { it.arrangedWith(view = view) }
     }
 
@@ -351,6 +382,84 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             c.seekTo(entry.windowIndex, 0L)
             c.play()
         }
+    }
+
+    private fun sendFx(args: Bundle, get: Boolean = false) {
+        val c = controller ?: return
+        val cmd = androidx.media3.session.SessionCommand(if (get) "fx_get" else "fx_set", Bundle.EMPTY)
+        val f = c.sendCustomCommand(cmd, args)
+        f.addListener({
+            val r = runCatching { f.get() }.getOrNull()?.extras ?: return@addListener
+            _state.update {
+                it.copy(fx = Fx(
+                    available = r.getBoolean("available"),
+                    enabled = r.getBoolean("enabled"),
+                    skip = r.getBoolean("skip"),
+                    min = r.getInt("min", -1500),
+                    max = r.getInt("max", 1500),
+                    freqs = r.getIntArray("freqs")?.toList() ?: emptyList(),
+                    levels = r.getIntArray("levels")?.toList() ?: emptyList(),
+                ))
+            }
+        }, ContextCompat.getMainExecutor(getApplication<Application>()))
+    }
+
+    fun setEqEnabled(on: Boolean) = sendFx(Bundle().apply { putBoolean("enabled", on) })
+    fun setSkipSilence(on: Boolean) = sendFx(Bundle().apply { putBoolean("skip", on) })
+    fun setEqLevels(levels: List<Int>) = sendFx(Bundle().apply { putIntArray("levels", levels.toIntArray()) })
+
+    /** Looks up file details for the Song info sheet. */
+    fun showInfo(track: Track) {
+        viewModelScope.launch {
+            val rows = buildList {
+                add("Title" to track.title)
+                add("Artist" to track.artist)
+                if (track.album.isNotBlank()) add("Album" to track.album)
+                add("Length" to formatDuration(track.durationMs))
+                addAll(repository.info(track))
+            }
+            _state.update { it.copy(info = rows) }
+        }
+    }
+
+    fun hideInfo() = _state.update { it.copy(info = null) }
+
+    private fun formatDuration(ms: Long): String {
+        val s = ms / 1000
+        return "%d:%02d".format(s / 60, s % 60)
+    }
+
+    /** Mixes the order of everything queued after the current song. */
+    fun shuffleUpcoming() {
+        val c = controller ?: return
+        val from = c.currentMediaItemIndex + 1
+        val n = c.mediaItemCount - from
+        if (n < 2) return
+        val mixed = List(n) { c.getMediaItemAt(from + it) }.shuffled()
+        c.replaceMediaItems(from, c.mediaItemCount, mixed)
+        queueIds = emptyList()
+        showToast("Shuffled up next")
+    }
+
+    /** Removes everything queued after the current song. */
+    fun clearUpcoming() {
+        val c = controller ?: return
+        val from = c.currentMediaItemIndex + 1
+        if (from < c.mediaItemCount) c.removeMediaItems(from, c.mediaItemCount)
+        pending = emptyList()
+        queueIds = emptyList()
+        showToast("Cleared up next")
+    }
+
+    /** Saves the songs now in the queue as a new playlist. */
+    fun saveQueueAsPlaylist(name: String) {
+        val ids = _state.value.upNext.map { it.track.id }
+        val current = _state.value.current?.id
+        val all = (listOfNotNull(current) + ids).distinct()
+        if (all.isEmpty()) return
+        val id = System.currentTimeMillis()
+        val clean = name.trim().ifBlank { "Queue" }
+        savePlaylists(_state.value.playlists + Playlist(id, clean, all), "Saved $clean")
     }
 
     /** Drops an upcoming song from the queue. */
