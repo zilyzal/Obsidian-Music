@@ -45,7 +45,7 @@ internal fun LibraryView.icon(): ImageVector = when (this) {
 fun ViewSheet(visible: Boolean, selected: LibraryView, onSelect: (LibraryView) -> Unit, onDismiss: () -> Unit) {
     BottomSheet(visible, onDismiss, title = "Songs view", subtitle = "Choose how your songs are arranged") {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            LibraryView.values().forEach { v -> SheetRow(v.label, v.icon(), selected = v == selected) { onSelect(v) } }
+            LibraryView.values().forEachIndexed { i, v -> SheetRow(v.label, v.icon(), selected = v == selected, index = i) { onSelect(v) } }
         }
     }
 }
@@ -75,10 +75,10 @@ fun TrackSheet(
                 onDismiss()
             }
             Column {
-                SheetRow("Play next", Icons.Rounded.PlaylistPlay) { act(onPlayNext) }
-                SheetRow("Add to queue", Icons.Rounded.PlaylistAdd) { act(onQueueEnd) }
-                SheetRow(if (shownFav) "Remove from favorites" else "Add to favorites", if (shownFav) Icons.Rounded.Star else Icons.Rounded.StarBorder) { act(onFavorite) }
-                SheetRow("Share", Icons.Rounded.Share) { act(onShare) }
+                SheetRow("Play next", Icons.Rounded.PlaylistPlay, index = 0) { act(onPlayNext) }
+                SheetRow("Add to queue", Icons.Rounded.PlaylistAdd, index = 1) { act(onQueueEnd) }
+                SheetRow(if (shownFav) "Remove from favorites" else "Add to favorites", if (shownFav) Icons.Rounded.Star else Icons.Rounded.StarBorder, index = 2) { act(onFavorite) }
+                SheetRow("Share", Icons.Rounded.Share, index = 3) { act(onShare) }
             }
         }
     }

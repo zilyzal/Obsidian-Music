@@ -43,6 +43,7 @@ fun TrackPager(
     val hasNext by rememberUpdatedState(next != null)
     val skipPrev by rememberUpdatedState(onPrevious)
     val skipNext by rememberUpdatedState(onNext)
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
 
     // Re-centre in the same frame the queue moves on.
     val lastId = remember { longArrayOf(current.id) }
@@ -56,8 +57,8 @@ fun TrackPager(
     LaunchedEffect(state) {
         snapshotFlow { state.settledPage }.collect { page ->
             when {
-                page == 0 && hasPrev -> skipPrev()
-                page == 2 && hasNext -> skipNext()
+                page == 0 && hasPrev -> { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick); skipPrev() }
+                page == 2 && hasNext -> { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick); skipNext() }
             }
             if (page != 1) {
                 // If the queue did not move (restart instead of skip, or the end of it), glide back.

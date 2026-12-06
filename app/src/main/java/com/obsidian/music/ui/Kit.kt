@@ -15,6 +15,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -170,6 +172,13 @@ fun BottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(enabled = visible, onBack = onDismiss)
+    val drag = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    androidx.compose.runtime.LaunchedEffect(visible) { if (visible) drag.snapTo(0f) }
+    val dragState = androidx.compose.foundation.gestures.rememberDraggableState { d ->
+        scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) }
+    }
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(visible, enter = fadeIn(tween(160)), exit = fadeOut(tween(140))) {
             Box(
@@ -188,24 +197,43 @@ fun BottomSheet(
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .graphicsLayer { translationY = drag.value }
                     .skinBlock(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)) { container }
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(horizontal = 20.dp)
                     .padding(top = 12.dp, bottom = 18.dp),
             ) {
-                Box(
+                // The header is the drag handle: a fling or a long enough pull closes the sheet.
+                Column(
                     Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .size(width = 38.dp, height = 5.dp)
-                        .background(Color.White.copy(alpha = 0.25f), CircleShape)
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(title, style = ObsidianType.CardTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) {
-                    Text(subtitle, style = ObsidianType.Caption, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        .fillMaxWidth()
+                        .draggable(
+                            state = dragState,
+                            orientation = androidx.compose.foundation.gestures.Orientation.Vertical,
+                            onDragStopped = { v ->
+                                if (v > 1100f || drag.value > 110.dp.toPx()) {
+                                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
+                                    onDismiss()
+                                } else {
+                                    drag.animateTo(0f, MotionSpecs.settle())
+                                }
+                            },
+                        ),
+                ) {
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(width = 38.dp, height = 5.dp)
+                            .background(Color.White.copy(alpha = 0.25f), CircleShape)
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(title, style = ObsidianType.CardTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (subtitle != null) {
+                        Text(subtitle, style = ObsidianType.Caption, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.height(14.dp))
                 }
-                Spacer(Modifier.height(14.dp))
                 content()
             }
         }
@@ -219,6 +247,7 @@ fun SheetRow(
     icon: ImageVector?,
     selected: Boolean = false,
     modifier: Modifier = Modifier,
+    index: Int = 0,
     onClick: () -> Unit,
 ) {
     val skin = LocalSkin.current
@@ -226,6 +255,7 @@ fun SheetRow(
     Row(
         modifier
             .fillMaxWidth()
+            .riseIn(index, 14.dp)
             .bouncyClick(0.98f, onClick)
             .padding(horizontal = 4.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

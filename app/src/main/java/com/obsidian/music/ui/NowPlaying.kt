@@ -207,18 +207,20 @@ fun NowPlaying(
                 TimeRow(positionProvider, durationMs)
                 Spacer(Modifier.height(6.dp))
 
+                val tap = LocalHapticFeedback.current
+                fun buzz(t: HapticFeedbackType) = tap.performHapticFeedback(t)
                 // Shuffle, previous, play, next, favourite
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    IconAction(Icons.Rounded.Shuffle, if (shuffle) "Shuffle on" else "Shuffle off", on = shuffle, onClick = onShuffle)
-                    IconAction(Icons.Rounded.SkipPrevious, "Previous", size = 60.dp, iconSize = 38.dp, onClick = onPrevious)
-                    PlayButton(isPlaying, onToggle)
-                    IconAction(Icons.Rounded.SkipNext, "Next", size = 60.dp, iconSize = 38.dp, onClick = onNext)
-                    StarButton(favorite, onFavorite)
+                    IconAction(Icons.Rounded.Shuffle, if (shuffle) "Shuffle on" else "Shuffle off", on = shuffle) { buzz(if (shuffle) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn); onShuffle() }
+                    IconAction(Icons.Rounded.SkipPrevious, "Previous", size = 60.dp, iconSize = 38.dp) { buzz(HapticFeedbackType.SegmentTick); onPrevious() }
+                    PlayButton(isPlaying) { buzz(HapticFeedbackType.SegmentTick); onToggle() }
+                    IconAction(Icons.Rounded.SkipNext, "Next", size = 60.dp, iconSize = 38.dp) { buzz(HapticFeedbackType.SegmentTick); onNext() }
+                    StarButton(favorite) { buzz(HapticFeedbackType.Confirm); onFavorite() }
                 }
 
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    UtilItem(if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (repeatOne) "Repeat song" else "Repeat", repeatOne, onRepeat)
+                    UtilItem(if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (repeatOne) "Repeat song" else "Repeat", repeatOne) { buzz(if (repeatOne) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn); onRepeat() }
                     UtilItem(Icons.Rounded.Bedtime, "Sleep", sleepAtMs != null || sleepAfterSong) { sheet = 2 }
                     UtilItem(Icons.Rounded.QueueMusic, "Up next", false) { sheet = 1 }
                 }
@@ -261,7 +263,7 @@ fun NowPlaying(
             },
         ) {
             Column {
-                listOf(15, 30, 45, 60).forEach { m -> SheetRow("$m minutes", null) { onSleep(m); sheet = 0 } }
+                listOf(15, 30, 45, 60).forEachIndexed { i, m -> SheetRow("$m minutes", null, index = i) { onSleep(m); sheet = 0 } }
                 SheetRow("End of this song", null, selected = sleepAfterSong) { onSleepAfterSong(); sheet = 0 }
                 if (sleepAfterSong || leftMin != null) SheetRow("Turn off", null) { onSleep(0); sheet = 0 }
             }

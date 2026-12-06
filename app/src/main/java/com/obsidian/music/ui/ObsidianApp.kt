@@ -56,6 +56,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -153,10 +159,28 @@ fun ObsidianApp(vm: PlayerViewModel) {
     val onHome = hasAudio && state.library.isNotEmpty()
     var homeTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(HomeTab.Songs) }
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val haptics = LocalHapticFeedback.current
+    // The tab bar hides as the list scrolls down and returns as it scrolls up, then settles open or shut.
+    val headerHide = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val headerPx = with(androidx.compose.ui.platform.LocalDensity.current) { 60.dp.toPx() }
+    val headerScroll = remember(headerPx) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+                headerHide.floatValue = (headerHide.floatValue - available.y / headerPx).coerceIn(0f, 1f)
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+            override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity): androidx.compose.ui.unit.Velocity {
+                androidx.compose.animation.core.animate(headerHide.floatValue, if (headerHide.floatValue > 0.5f) 1f else 0f, animationSpec = MotionSpecs.settle()) { v, _ -> headerHide.floatValue = v }
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
+    LaunchedEffect(homeTab, searchOpen) { headerHide.floatValue = 0f }
 
     ProvideSkin(accent) {
     val skin = LocalSkin.current
     SharedTransitionLayout(Modifier.fillMaxSize()) {
+      CompositionLocalProvider(LocalSharedScope provides this@SharedTransitionLayout) {
         Box(Modifier.fillMaxSize()) {
             SolidBackground(accent, 0.14f, 0.93f)
 
@@ -192,10 +216,19 @@ fun ObsidianApp(vm: PlayerViewModel) {
                     )
                 }
 
-                else -> Column(Modifier.fillMaxSize().padding(top = top)) {
+                else -> Column(Modifier.fillMaxSize().padding(top = top).nestedScroll(headerScroll)) {
                     TopBar(
+                        modifier = Modifier
+                            .layout { m, c ->
+                                // Slides away as the list scrolls down; read in layout, so no recomposition.
+                                val pl = m.measure(c)
+                                val hide = headerHide.floatValue
+                                layout(pl.width, (pl.height * (1f - hide)).roundToInt()) { pl.place(0, -(pl.height * hide).roundToInt()) }
+                            }
+                            .graphicsLayer { alpha = 1f - headerHide.floatValue },
+
                         tab = homeTab,
-                        onTab = { homeTab = it },
+                        onTab = { if (it != homeTab) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); homeTab = it },
                         query = state.query,
                         searchOpen = searchOpen,
                         onSearchOpenChange = { open ->
@@ -357,6 +390,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                 )
             }
         }
+      }
     }
     }
 }
