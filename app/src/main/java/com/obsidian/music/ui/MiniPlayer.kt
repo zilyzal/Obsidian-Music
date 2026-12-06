@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,10 +54,20 @@ fun MiniPlayer(
 ) {
     val skin = LocalSkin.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // A small bump of life when the song changes (not on first show).
+    val bump = remember { androidx.compose.animation.core.Animatable(1f) }
+    val seen = remember { longArrayOf(track.id) }
+    androidx.compose.runtime.LaunchedEffect(track.id) {
+        if (seen[0] != track.id) {
+            seen[0] = track.id
+            bump.snapTo(1.04f); bump.animateTo(1f, MotionSpecs.playful())
+        }
+    }
     // An edge-to-edge bar docked to the bottom; its colour runs behind the navigation bar.
     Box(
         modifier
             .fillMaxWidth()
+            .graphicsLayer { scaleY = bump.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
             .skinBlock(androidx.compose.ui.graphics.RectangleShape) { accent }
             .windowInsetsPadding(WindowInsets.navigationBars)
             .height(68.dp)

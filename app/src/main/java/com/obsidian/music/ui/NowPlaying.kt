@@ -46,6 +46,9 @@ import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Star
@@ -188,6 +191,7 @@ fun NowPlaying(
                 TrackPager(
                     previous = previous, current = track, next = next,
                     onPrevious = onSkipBack, onNext = onSkipNext,
+                    parallax = true,
                     modifier = Modifier.fillMaxSize(),
                 ) { t, offset ->
                     if (t != null) {
@@ -198,6 +202,26 @@ fun NowPlaying(
                         )
                     }
                 }
+                // Confirms play/pause on the cover: a dark disc with the new glyph pops and fades.
+                val flash = remember { Animatable(1f) }
+                var flashFirst by remember { mutableStateOf(true) }
+                LaunchedEffect(isPlaying) {
+                    if (flashFirst) { flashFirst = false; return@LaunchedEffect }
+                    flash.snapTo(0f); flash.animateTo(1f, tween(450, easing = MotionSpecs.EaseOut))
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .size(84.dp)
+                        .graphicsLayer {
+                            val f = flash.value
+                            val sc = 0.7f + 0.45f * f
+                            scaleX = sc; scaleY = sc
+                            alpha = if (f >= 1f) 0f else (1f - f) * 0.9f
+                        }
+                        .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(if (isPlaying) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null, tint = Color.White, modifier = Modifier.size(42.dp)) }
                 Row(
                     Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
