@@ -312,7 +312,7 @@ fun NowPlaying(
                     UtilItem(if (repeatOne) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (repeatOne) "Song" else "Repeat", repeatOne) { buzz(if (repeatOne) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn); onRepeat() }
                     UtilItem(Icons.Rounded.Tune, if (speed != 1f) speedLabel(speed) else "Sound", speed != 1f || fx.enabled || fx.skip) { buzz(HapticFeedbackType.SegmentTick); sheet = 3 }
                     UtilItem(Icons.Rounded.Bedtime, "Sleep", sleepAtMs != null || sleepAfterSong) { sheet = 2 }
-                    UtilItem(Icons.Rounded.QueueMusic, "Up next", false) { sheet = 1 }
+                    UtilItem(Icons.Rounded.QueueMusic, "Queue", false) { sheet = 1 }
                 }
             }
         }
