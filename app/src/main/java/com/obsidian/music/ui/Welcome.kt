@@ -41,7 +41,8 @@ fun WelcomeScreen(blocked: Boolean, onAllow: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.weight(0.45f))
-        val pop = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (LocalRiseIn.current) 0.6f else 1f) }
+        val animate = LocalRiseIn.current
+        val pop = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (animate) 0.6f else 1f) }
         androidx.compose.runtime.LaunchedEffect(Unit) { pop.animateTo(1f, MotionSpecs.playful()) }
         Image(
             painter = painterResource(R.drawable.logo),

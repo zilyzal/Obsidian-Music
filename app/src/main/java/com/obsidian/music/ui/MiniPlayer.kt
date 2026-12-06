@@ -56,10 +56,10 @@ fun MiniPlayer(
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     // A small bump of life when the song changes (not on first show).
     val bump = remember { androidx.compose.animation.core.Animatable(1f) }
-    var seen by remember { androidx.compose.runtime.mutableStateOf(track.id) }
+    val seen = remember { longArrayOf(track.id) }
     androidx.compose.runtime.LaunchedEffect(track.id) {
-        if (seen != track.id) {
-            seen = track.id
+        if (seen[0] != track.id) {
+            seen[0] = track.id
             bump.snapTo(1.04f); bump.animateTo(1f, MotionSpecs.playful())
         }
     }
