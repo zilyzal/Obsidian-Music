@@ -106,7 +106,7 @@ fun TopBar(
 }
 
 @Composable
-private fun TabLabel(tab: HomeTab, selected: Boolean, onClick: () -> Unit) {
+internal fun TabLabel(tab: HomeTab, selected: Boolean, onClick: () -> Unit) {
     val skin = LocalSkin.current
     val on by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "tabOn")
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }

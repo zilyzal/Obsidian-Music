@@ -42,7 +42,7 @@ class MusicRepository(private val context: Context) {
         out
     }
 
-    suspend fun loadTracks(): List<Track> = withContext(Dispatchers.IO) {
+    suspend fun loadTracks(minMs: Long = 30_000L): List<Track> = withContext(Dispatchers.IO) {
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
         val projection = arrayOf(
@@ -53,11 +53,13 @@ class MusicRepository(private val context: Context) {
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.RELATIVE_PATH,
+            MediaStore.Audio.Media.GENRE,
         )
 
         // Real music only: skips ringtones, notification sounds and clips under 30 seconds.
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND " +
-            "${MediaStore.Audio.Media.DURATION} >= 30000"
+            "${MediaStore.Audio.Media.DURATION} >= $minMs"
         val sort = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
 
         val result = ArrayList<Track>()
@@ -69,6 +71,8 @@ class MusicRepository(private val context: Context) {
             val albumIdCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
             val durCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val addedCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val pathCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
+            val genreCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.GENRE)
 
             while (c.moveToNext()) {
                 val id = c.getLong(idCol)
@@ -82,6 +86,8 @@ class MusicRepository(private val context: Context) {
                     durationMs = c.getLong(durCol),
                     dateAddedSec = c.getLong(addedCol),
                     uri = ContentUris.withAppendedId(collection, id),
+                    folder = c.getString(pathCol).orEmpty().trim('/'),
+                    genre = c.getString(genreCol).orEmpty().trim(),
                 )
             }
         }

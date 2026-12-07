@@ -37,7 +37,7 @@ class SkinColors(
 private fun hsv(h: Float, s: Float, v: Float) =
     Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
 
-fun skinFor(source: Color): SkinColors {
+fun skinFor(source: Color, midnight: Boolean = false): SkinColors {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(source.toArgb(), hsv)
     val h = hsv[0]
@@ -48,6 +48,17 @@ fun skinFor(source: Color): SkinColors {
     val warm = (1f - d / 55f).coerceIn(0f, 1f)
     val ws = 1f - 0.28f * warm
     val wv = 0.09f * warm
+    if (midnight) {
+        // True black with a faint tint of the cover, for OLED screens.
+        return SkinColors(
+            bg = hsv(h, s * 0.30f, 0.05f),
+            container = hsv(h, s * 0.38f, 0.13f),
+            containerHigh = hsv(h, s * 0.38f, 0.20f),
+            accent = hsv(h, s * 0.55f, 1f),
+            accent2 = hsv((h + 24f) % 360f, 0.40f, 1f),
+            onAccent = hsv(h, s, 0.16f),
+        )
+    }
     return SkinColors(
         bg = hsv(h, s * 0.92f * ws, 0.33f + wv),
         container = hsv(h, s * 0.82f * ws, 0.45f + wv),
@@ -87,9 +98,9 @@ val LocalSkin = staticCompositionLocalOf { Skin(skinFor(Obsidian.Accent)) }
 
 /** Provides the [Skin] for [accent]. */
 @Composable
-fun ProvideSkin(accent: Color, content: @Composable () -> Unit) {
-    val skin = remember { Skin(skinFor(accent)) }
-    SideEffect { skin.update(skinFor(accent)) }
+fun ProvideSkin(accent: Color, midnight: Boolean = false, content: @Composable () -> Unit) {
+    val skin = remember { Skin(skinFor(accent, midnight)) }
+    SideEffect { skin.update(skinFor(accent, midnight)) }
     CompositionLocalProvider(LocalSkin provides skin, content = content)
 }
 
@@ -99,8 +110,8 @@ fun ProvideSkin(accent: Color, content: @Composable () -> Unit) {
  * give the flat colour some structure.
  */
 @Composable
-fun SolidBackground(accent: Color, cx: Float, cy: Float, modifier: Modifier = Modifier) {
-    val target = skinFor(accent).bg
+fun SolidBackground(accent: Color, cx: Float, cy: Float, modifier: Modifier = Modifier, midnight: Boolean = false) {
+    val target = skinFor(accent, midnight).bg
     var from by remember { mutableStateOf(target) }
     var to by remember { mutableStateOf(target) }
     val reveal = remember { Animatable(1f) }

@@ -85,11 +85,11 @@ import com.obsidian.music.data.Track
 import com.obsidian.music.data.arranged
 import com.obsidian.music.data.matching
 
-enum class HomeTab(val label: String) { Songs("Songs"), Albums("Albums"), Artists("Artists"), Playlists("Playlists") }
+enum class HomeTab(val label: String) { Songs("Songs"), Albums("Albums"), Artists("Artists"), Folders("Folders"), Genres("Genres"), Playlists("Playlists") }
 
 private data class AlbumItem(val key: Long, val name: String, val artist: String, val cover: Track, val tracks: List<Track>)
 private data class ArtistItem(val name: String, val cover: Track, val tracks: List<Track>)
-private data class Page(val tab: HomeTab, val view: LibraryView, val album: Long?, val artist: String?, val playlist: Long?)
+private data class Page(val tab: HomeTab, val view: LibraryView, val album: Long?, val artist: String?, val playlist: Long?, val group: String?)
 
 /** The three library tabs plus album and artist detail. Plain lazy lists: nothing here animates per row. */
 @Composable
@@ -118,14 +118,18 @@ fun LibraryScreen(
     jumpAlbum: Long? = null,
     jumpArtist: String? = null,
     onJumped: () -> Unit = {},
+    albumColumns: Int = 2,
+    denseRows: Boolean = false,
 ) {
     var openAlbum by rememberSaveable { mutableStateOf<Long?>(null) }
     var openArtist by rememberSaveable { mutableStateOf<String?>(null) }
     var openPlaylist by rememberSaveable { mutableStateOf<Long?>(null) }
+    // A folder or genre page, written "folder|Music/Rock" or "genre|Rock".
+    var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
     val searching = query.isNotBlank()
-    val inDetailNow = openAlbum != null || openArtist != null || openPlaylist != null
-    BackHandler(enabled = inDetailNow && !searching) { openAlbum = null; openArtist = null; openPlaylist = null }
-    androidx.compose.runtime.LaunchedEffect(tab) { openAlbum = null; openArtist = null; openPlaylist = null }
+    val inDetailNow = openAlbum != null || openArtist != null || openPlaylist != null || openGroup != null
+    BackHandler(enabled = inDetailNow && !searching) { openAlbum = null; openArtist = null; openPlaylist = null; openGroup = null }
+    androidx.compose.runtime.LaunchedEffect(tab) { openAlbum = null; openArtist = null; openPlaylist = null; openGroup = null }
     androidx.compose.runtime.LaunchedEffect(jumpAlbum, jumpArtist) {
         if (jumpAlbum != null) { openArtist = null; openPlaylist = null; openAlbum = jumpAlbum; onJumped() }
         else if (jumpArtist != null) { openAlbum = null; openPlaylist = null; openArtist = jumpArtist; onJumped() }
@@ -141,7 +145,13 @@ fun LibraryScreen(
     val artists = remember(library) {
         library.groupBy { it.artist }.map { (name, list) -> ArtistItem(name, list.first(), list) }.sortedBy { it.name.lowercase() }
     }
-    val page = Page(if (searching) HomeTab.Songs else tab, view, if (searching) null else openAlbum, if (searching) null else openArtist, if (searching) null else openPlaylist)
+    val folders = remember(library) {
+        library.filter { it.folder.isNotBlank() }.groupBy { it.folder }.map { (k, v) -> k to v }.sortedBy { it.first.lowercase() }
+    }
+    val genres = remember(library) {
+        library.filter { it.genre.isNotBlank() }.groupBy { it.genre }.map { (k, v) -> k to v }.sortedBy { it.first.lowercase() }
+    }
+    val page = Page(if (searching) HomeTab.Songs else tab, view, if (searching) null else openAlbum, if (searching) null else openArtist, if (searching) null else openPlaylist, if (searching) null else openGroup)
 
     AnimatedContent(
         targetState = page,
@@ -153,21 +163,25 @@ fun LibraryScreen(
         },
         label = "libraryPage",
     ) { p ->
-      androidx.compose.runtime.CompositionLocalProvider(LocalPageScope provides this, LocalFavorites provides favorites) {
+      androidx.compose.runtime.CompositionLocalProvider(LocalPageScope provides this, LocalFavorites provides favorites, LocalDense provides denseRows) {
         val album = p.album?.let { id -> albums.firstOrNull { it.key == id } }
         val artist = p.artist?.let { n -> artists.firstOrNull { it.name == n } }
         val detail = album ?: artist
         val plist = p.playlist?.let { id -> playlists.firstOrNull { it.id == id } }
+        val grpKind = p.group?.substringBefore('|')
+        val grpName = p.group?.substringAfter('|')
+        val grp = p.group
         val songs = remember(library, favorites, stats, p, query, playlists) {
             when {
                 plist != null -> plist.trackIds.mapNotNull { byId[it] }
+                grp != null -> library.filter { if (grpKind == "folder") it.folder == grpName else it.genre == grpName }
                 album != null -> album.tracks
                 artist != null -> artist.tracks
                 p.tab == HomeTab.Songs -> library.arranged(p.view, favorites, stats).matching(query)
                 else -> emptyList()
             }
         }
-        val from = album?.name ?: artist?.name ?: plist?.name ?: p.view.label
+        val from = album?.name ?: artist?.name ?: plist?.name ?: grpName?.substringAfterLast('/') ?: p.view.label
         val pad = PaddingValues(top = 8.dp, bottom = bottomPadding + 16.dp)
 
         when {
@@ -192,8 +206,20 @@ fun LibraryScreen(
                 }
             }
 
-            p.tab == HomeTab.Albums && detail == null && plist == null -> LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+            p.tab == HomeTab.Folders && grp == null -> LazyColumn(contentPadding = pad) {
+                itemsIndexed(folders, key = { _, f -> f.first }, contentType = { _, _ -> "folder" }) { i, f ->
+                    GroupRow(f.first.substringAfterLast('/').ifBlank { "Phone" }, f.first, f.second, Modifier.then(if (i < 8) Modifier.riseIn(i, 24.dp) else Modifier)) { openGroup = "folder|" + f.first }
+                }
+            }
+
+            p.tab == HomeTab.Genres && grp == null -> LazyColumn(contentPadding = pad) {
+                itemsIndexed(genres, key = { _, g -> g.first }, contentType = { _, _ -> "genre" }) { i, g ->
+                    GroupRow(g.first, "${g.second.size} songs", g.second, Modifier.then(if (i < 8) Modifier.riseIn(i, 24.dp) else Modifier)) { openGroup = "genre|" + g.first }
+                }
+            }
+
+            p.tab == HomeTab.Albums && detail == null && plist == null && grp == null -> LazyVerticalGrid(
+                columns = GridCells.Fixed(albumColumns),
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = bottomPadding + 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -203,12 +229,12 @@ fun LibraryScreen(
                 }
             }
 
-            p.tab == HomeTab.Artists && detail == null && plist == null -> LazyColumn(contentPadding = pad) {
+            p.tab == HomeTab.Artists && detail == null && plist == null && grp == null -> LazyColumn(contentPadding = pad) {
                 itemsIndexed(artists, key = { _, a -> a.name }, contentType = { _, _ -> "artist" }) { i, a -> ArtistRow(a, Modifier.then(if (i < 8) Modifier.riseIn(i, 24.dp) else Modifier)) { openArtist = a.name } }
             }
 
             else -> {
-            val az = p.view == LibraryView.AZ && detail == null && plist == null && !searching && p.tab == HomeTab.Songs
+            val az = p.view == LibraryView.AZ && detail == null && plist == null && grp == null && !searching && p.tab == HomeTab.Songs
             val entries: List<Any> = remember(songs, az) {
                 if (!az) songs else buildList {
                     var last: Char? = null
@@ -216,9 +242,12 @@ fun LibraryScreen(
                 }
             }
             val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-            val lead = (if (detail != null || plist != null) 1 else 0) + (if (songs.isNotEmpty() && !searching) 1 else 0)
+            val lead = (if (detail != null || plist != null || grp != null) 1 else 0) + (if (songs.isNotEmpty() && !searching) 1 else 0)
             Box(Modifier.fillMaxSize()) {
             LazyColumn(state = listState, contentPadding = pad) {
+                if (grp != null) item(key = "header", contentType = "header") {
+                    PlaylistHeader(grpName!!.substringAfterLast('/'), "${songs.size} songs", onBack = { openGroup = null }, onMore = null)
+                }
                 if (plist != null) item(key = "header", contentType = "header") {
                     PlaylistHeader(plist.name, "${songs.size} songs" + songs.sumOf { it.durationMs }.let { ms -> val m = (ms / 60000).toInt(); if (m <= 0) "" else " · " + if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" }, onBack = { openPlaylist = null }, onMore = { onPlaylistMenu(plist) })
                 }
@@ -231,7 +260,7 @@ fun LibraryScreen(
                 if (songs.isNotEmpty() && !searching) item(key = "actions", contentType = "actions") {
                     val mins = songs.sumOf { it.durationMs } / 60_000L
                     val summary = "${songs.size} songs · " + if (mins >= 60) "${mins / 60} h ${mins % 60} min" else "$mins min"
-                    if (detail == null && plist == null) {
+                    if (detail == null && plist == null && grp == null) {
                         ListHeader(
                             view = p.view.label, summary = summary, onOpenViews = onOpenViews,
                             onShuffle = { val mixed = songs.shuffled(); onPlayList(mixed, mixed.first(), from) },
@@ -264,7 +293,7 @@ fun LibraryScreen(
                         val isCurrent = track.id == current?.id
                         SongRow(
                             track, isCurrent, isPlaying && isCurrent, index,
-                            onClick = { if (detail != null || plist != null) onPlayList(songs, track, from) else onPlay(track) },
+                            onClick = { if (detail != null || plist != null || grp != null) onPlayList(songs, track, from) else onPlay(track) },
                             onLongClick = { onMenuIn(track, plist?.id) },
                             onSwipeNext = { onPlayNext(track) },
                         )
@@ -286,12 +315,28 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun PlaylistHeader(title: String, subtitle: String, onBack: () -> Unit, onMore: () -> Unit) {
+private fun GroupRow(title: String, subtitle: String, tracks: List<Track>, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().height(70.dp).bouncyClick(0.97f, onClick).padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Mosaic(tracks, 54.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = ObsidianType.RowTitle, color = Obsidian.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle + if (tracks.isNotEmpty() && subtitle.contains('/').not() && !subtitle.endsWith("songs")) "" else "", style = ObsidianType.RowSub, color = Obsidian.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("${tracks.size}", style = ObsidianType.Duration, color = Obsidian.TextTertiary)
+    }
+}
+
+@Composable
+private fun PlaylistHeader(title: String, subtitle: String, onBack: () -> Unit, onMore: (() -> Unit)?) {
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.offset(x = (-12).dp), onClick = onBack)
             Spacer(Modifier.weight(1f))
-            IconAction(Icons.Rounded.MoreVert, "Playlist options", Modifier.offset(x = 12.dp), onClick = onMore)
+            if (onMore != null) IconAction(Icons.Rounded.MoreVert, "Playlist options", Modifier.offset(x = 12.dp), onClick = onMore)
         }
         Text(title, style = ObsidianType.Display, color = Obsidian.TextPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Text(subtitle, style = ObsidianType.RowSub, color = Obsidian.TextSecondary, modifier = Modifier.padding(top = 4.dp))
@@ -356,6 +401,7 @@ private fun ListHeader(view: String, summary: String, onOpenViews: () -> Unit, o
 @OptIn(ExperimentalFoundationApi::class)
 /** Favourite ids, so rows can show a small star without every call site passing them down. */
 val LocalFavorites = androidx.compose.runtime.compositionLocalOf<Set<Long>> { emptySet() }
+val LocalDense = androidx.compose.runtime.compositionLocalOf { false }
 
 @Composable
 private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, index: Int, onClick: () -> Unit, onLongClick: () -> Unit, onSwipeNext: () -> Unit) {
@@ -398,7 +444,7 @@ private fun SongRow(track: Track, isCurrent: Boolean, isPlaying: Boolean, index:
         Modifier
             .padding(horizontal = 0.dp)
             .fillMaxWidth()
-            .height(70.dp)
+            .height(if (LocalDense.current) 56.dp else 70.dp)
             .then(if (index < 10) Modifier.riseIn(index, 28.dp) else Modifier)
             .then(if (isCurrent) Modifier.drawBehind { drawRect(skin.accent, size = androidx.compose.ui.geometry.Size(size.width * (wipe?.value ?: 1f), size.height)) } else Modifier.graphicsLayer { if (pressed) alpha = 0.6f })
             .combinedClickable(

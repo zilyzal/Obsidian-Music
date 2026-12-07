@@ -652,6 +652,38 @@ System: widgets, Quick Settings tile, launcher shortcuts, open files from other 
 386. CI: lint and unit tests before release
 387. Release notes generated from the change list
 
+### Added on top (388+)
+388. Dock replaces the top tab bar as the main navigation
+389. Dock pill slides between destinations with a settle spring
+390. Dock remembers the last destination across launches
+391. Back from any destination returns to Home first
+392. Home screen with Shuffle all, Continue card and shelves
+393. Continue card shows live progress under the cover
+394. Recently added, Favourites, Playlists, Most played and Rediscover shelves
+395. Every shelf can be switched off in Settings
+396. Library switch: Songs, Albums, Artists, Folders, Genres
+397. Folders browser built from the media folder path
+398. Genres browser built from the genre tag
+399. Folder and genre detail pages reuse the playlist header
+400. Search is its own destination with recent searches
+401. Search shows matching artists and albums as chips
+402. Recent searches saved only when a result is used
+403. Playlists is its own destination
+404. Settings screen from the Home gear
+405. Settings: Cover or Midnight theme
+406. Settings: lock the accent colour
+407. Settings: album grid with 2 or 3 columns
+408. Settings: compact song rows
+409. Settings: haptics off switch
+410. Settings: reduce motion switch
+411. Settings: ignore songs shorter than 30 s, 1 min or 2 min
+412. Settings: library stats tiles (hours, plays, favourites, playlists)
+413. Settings: rescan library button
+414. Mini player lifts above the dock
+415. Lists pad themselves for dock plus mini player
+416. Midnight theme uses a true-black tinted background
+417. Settings stored in their own preferences file
+
 ---
 
 ## 9. Process promise

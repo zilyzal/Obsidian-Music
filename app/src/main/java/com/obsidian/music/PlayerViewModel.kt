@@ -20,6 +20,8 @@ import com.obsidian.music.data.MusicRepository
 import com.obsidian.music.data.PlayStats
 import com.obsidian.music.data.Playlist
 import com.obsidian.music.data.PlaylistStore
+import com.obsidian.music.data.AppSettings
+import com.obsidian.music.data.SettingsStore
 import com.obsidian.music.data.PlayStatsStore
 import com.obsidian.music.data.SavedSession
 import com.obsidian.music.data.SessionStore
@@ -57,6 +59,8 @@ data class PlayerUiState(
     val view: LibraryView = LibraryView.LATEST,
     val favorites: Set<Long> = emptySet(),
     val playlists: List<Playlist> = emptyList(),
+    val settings: AppSettings = AppSettings(),
+    val recents: List<String> = emptyList(),
     /** Playback speed, 1.0 is normal. */
     val speed: Float = 1f,
     val fx: Fx = Fx(),
@@ -111,10 +115,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private val statsStore = PlayStatsStore(app)
     private val sessionStore = SessionStore(app)
     private val playlistStore = PlaylistStore(app)
+    private val settingsStore = SettingsStore(app)
     private val uiPrefs = app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
 
     private val _state = MutableStateFlow(
-        PlayerUiState(favorites = favoritesStore.load(), stats = statsStore.load(), playlists = playlistStore.load(),
+        PlayerUiState(favorites = favoritesStore.load(), stats = statsStore.load(), playlists = playlistStore.load(), settings = settingsStore.load(),
+            recents = (app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE).getString("recents", "") ?: "").split('\u001F').filter { it.isNotBlank() },
             view = runCatching { LibraryView.valueOf(uiPrefs.getString("view", "")!!) }.getOrDefault(LibraryView.LATEST))
     )
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
@@ -225,7 +231,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             if (generation != -1L && generation == lastGeneration && _state.value.library.isNotEmpty()) return@launch
             // Only show the spinner on first load; refreshes on resume stay silent.
             _state.update { it.copy(loading = it.library.isEmpty()) }
-            val library = runCatching { repository.loadTracks() }.getOrNull()
+            val library = runCatching { repository.loadTracks(_state.value.settings.minSeconds * 1000L) }.getOrNull()
             if (library == null) {
                 // A failed scan keeps whatever is already on screen.
                 _state.update { it.copy(loading = false) }
@@ -530,6 +536,29 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         sleepJob = null
         _state.update { it.copy(sleepAtMs = null, sleepAfterSong = true) }
         showToast("Stopping after this song")
+    }
+
+    /** Remembers a search the person actually used. */
+    fun commitSearch(q: String) {
+        val clean = q.trim()
+        if (clean.length < 2) return
+        val next = (listOf(clean) + _state.value.recents).distinct().take(8)
+        uiPrefs.edit().putString("recents", next.joinToString("\u001F")).apply()
+        _state.update { it.copy(recents = next) }
+    }
+
+    fun clearRecents() {
+        uiPrefs.edit().remove("recents").apply()
+        _state.update { it.copy(recents = emptyList()) }
+    }
+
+    fun updateSettings(change: (AppSettings) -> AppSettings) {
+        val old = _state.value.settings
+        val next = change(old)
+        settingsStore.save(next)
+        _state.update { it.copy(settings = next) }
+        // The minimum length changes what a scan returns.
+        if (next.minSeconds != old.minSeconds) rescan()
     }
 
     private fun savePlaylists(next: List<Playlist>, text: String? = null) {

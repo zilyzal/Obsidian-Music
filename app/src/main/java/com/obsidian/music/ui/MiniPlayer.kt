@@ -51,6 +51,8 @@ fun MiniPlayer(
     onSkipBack: () -> Unit,
     modifier: Modifier = Modifier,
     artModifier: Modifier = Modifier,
+    /** False when a dock below already covers the navigation bar. */
+    navInset: Boolean = true,
 ) {
     val skin = LocalSkin.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -69,7 +71,7 @@ fun MiniPlayer(
             .fillMaxWidth()
             .graphicsLayer { scaleY = bump.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
             .skinBlock(androidx.compose.ui.graphics.RectangleShape) { accent }
-            .windowInsetsPadding(WindowInsets.navigationBars)
+            .then(if (navInset) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
             .height(68.dp)
             .pointerInput(Unit) {
                 var dy = 0f

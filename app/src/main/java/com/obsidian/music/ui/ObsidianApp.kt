@@ -73,6 +73,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -135,7 +136,14 @@ fun ObsidianApp(vm: PlayerViewModel) {
         }
     }
 
-    var searchOpen by remember { mutableStateOf(false) }
+    var dest by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(runCatching { Dest.valueOf(context.getSharedPreferences("ui", Context.MODE_PRIVATE).getString("dest", "")!!) }.getOrDefault(Dest.Home))
+    }
+    LaunchedEffect(dest) {
+        context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putString("dest", dest.name).apply()
+        if (dest != Dest.Search) vm.setQuery("")
+    }
+    var showSettings by remember { mutableStateOf(false) }
     // The song whose long-press menu is open. The full player handles its own back gesture.
     var menuTrack by remember { mutableStateOf<Track?>(null) }
     // Playlist the long-pressed song was opened in, for "Remove from this playlist".
@@ -146,10 +154,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
     var jumpAlbum by remember { mutableStateOf<Long?>(null) }
     var jumpArtist by remember { mutableStateOf<String?>(null) }
 
-    BackHandler(enabled = !expanded && !menuOpen && searchOpen) {
-        searchOpen = false
-        vm.setQuery("")
-    }
+    BackHandler(enabled = !expanded && !menuOpen && !showSettings && dest != Dest.Home) { dest = Dest.Home }
     BackHandler(enabled = menuTrack != null) { menuTrack = null }
 
     fun share(t: Track) {
@@ -161,7 +166,9 @@ fun ObsidianApp(vm: PlayerViewModel) {
         context.startActivity(Intent.createChooser(send, "Share ${t.title}"))
     }
 
-    val accent = rememberAccent(state.current)
+    val cfg = state.settings
+    val coverAccent = rememberAccent(state.current)
+    val accent = if (cfg.accentLock) Obsidian.Accent else coverAccent
     val current = state.current
     val onHome = hasAudio && state.library.isNotEmpty()
     val tabPrefs = remember { context.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
@@ -186,14 +193,23 @@ fun ObsidianApp(vm: PlayerViewModel) {
             }
         }
     }
-    LaunchedEffect(homeTab, searchOpen) { headerHide.floatValue = 0f }
+    LaunchedEffect(homeTab, dest) { headerHide.floatValue = 0f }
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val dockSpace = DockHeight + navBottom
 
-    ProvideSkin(accent) {
+    val baseHaptics = LocalHapticFeedback.current
+    val quietHaptics = remember(baseHaptics, cfg.haptics) {
+        if (cfg.haptics) baseHaptics else object : androidx.compose.ui.hapticfeedback.HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {}
+        }
+    }
+    CompositionLocalProvider(LocalHapticFeedback provides quietHaptics, LocalRiseIn provides !cfg.reducedMotion) {
+    ProvideSkin(accent, midnight = cfg.theme == 1) {
     val skin = LocalSkin.current
     SharedTransitionLayout(Modifier.fillMaxSize()) {
       CompositionLocalProvider(LocalSharedScope provides this@SharedTransitionLayout) {
         Box(Modifier.fillMaxSize()) {
-            SolidBackground(accent, 0.14f, 0.93f)
+            SolidBackground(accent, 0.14f, 0.93f, midnight = cfg.theme == 1)
 
             when {
                 !hasAudio -> WelcomeScreen(blocked = blocked) {
@@ -227,28 +243,16 @@ fun ObsidianApp(vm: PlayerViewModel) {
                     )
                 }
 
-                else -> Column(Modifier.fillMaxSize().padding(top = top).nestedScroll(headerScroll)) {
-                    TopBar(
-                        modifier = Modifier
-                            .layout { m, c ->
-                                // Slides away as the list scrolls down; read in layout, so no recomposition.
-                                val pl = m.measure(c)
-                                val hide = headerHide.floatValue
-                                layout(pl.width, (pl.height * (1f - hide)).roundToInt()) { pl.place(0, -(pl.height * hide).roundToInt()) }
-                            }
-                            .graphicsLayer { alpha = 1f - headerHide.floatValue },
-
-                        tab = homeTab,
-                        onTab = { if (it != homeTab) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); homeTab = it },
-                        query = state.query,
-                        searchOpen = searchOpen,
-                        onSearchOpenChange = { open ->
-                            searchOpen = open
-                            if (!open) { vm.setQuery(""); keyboard?.hide() }
-                        },
-                        onQueryChange = vm::setQuery,
-                    )
-                    Box(Modifier.weight(1f)) {
+                else -> {
+                    val listBottom = dockSpace + (if (current != null) 84.dp else 8.dp)
+                    val hideMod = Modifier
+                        .layout { m, c ->
+                            val pl = m.measure(c)
+                            val hide = headerHide.floatValue
+                            layout(pl.width, (pl.height * (1f - hide)).roundToInt()) { pl.place(0, -(pl.height * hide).roundToInt()) }
+                        }
+                        .graphicsLayer { alpha = 1f - headerHide.floatValue }
+                    val common: @Composable (HomeTab, Dp) -> Unit = { tabNow, bottom ->
                         LibraryScreen(
                             library = state.library,
                             favorites = state.favorites,
@@ -257,12 +261,9 @@ fun ObsidianApp(vm: PlayerViewModel) {
                             query = state.query,
                             current = current,
                             isPlaying = state.isPlaying,
-                            tab = homeTab,
-                            bottomPadding = if (current != null) 110.dp else 0.dp,
-                            onPlay = { t ->
-                                if (searchOpen) keyboard?.hide()
-                                vm.play(t)
-                            },
+                            tab = tabNow,
+                            bottomPadding = bottom,
+                            onPlay = { t -> keyboard?.hide(); vm.play(t) },
                             onMenu = { menuTrack = it },
                             onPlayNext = vm::playNext,
                             onOpenViews = { menuOpen = true },
@@ -275,9 +276,66 @@ fun ObsidianApp(vm: PlayerViewModel) {
                             jumpAlbum = jumpAlbum,
                             jumpArtist = jumpArtist,
                             onJumped = { jumpAlbum = null; jumpArtist = null },
+                            albumColumns = cfg.albumColumns,
+                            denseRows = cfg.denseRows,
                         )
                     }
+                    Column(Modifier.fillMaxSize().padding(top = top).nestedScroll(headerScroll)) {
+                        when (dest) {
+                            Dest.Home -> HomeScreen(
+                                library = state.library,
+                                favorites = state.favorites,
+                                stats = state.stats,
+                                playlists = state.playlists,
+                                settings = cfg,
+                                current = current,
+                                positionProvider = { position },
+                                durationMs = state.durationMs,
+                                bottomPadding = listBottom,
+                                onPlayList = { list, start, from -> vm.playList(list, start, from) },
+                                onShuffleAll = {
+                                    val list = state.library.shuffled()
+                                    if (list.isNotEmpty()) vm.playList(list, list.first(), "Shuffle all")
+                                },
+                                onOpenPlayer = { expanded = true },
+                                onOpenPlaylist = { dest = Dest.Playlists },
+                                onSettings = { showSettings = true },
+                                onSeeAll = { dest = it },
+                            )
+                            Dest.Library -> {
+                                val shown = if (homeTab == HomeTab.Playlists) HomeTab.Songs else homeTab
+                                LibraryHeader(
+                                    tab = shown,
+                                    tabs = listOf(HomeTab.Songs, HomeTab.Albums, HomeTab.Artists, HomeTab.Folders, HomeTab.Genres),
+                                    onTab = { homeTab = it },
+                                    modifier = hideMod,
+                                )
+                                Box(Modifier.weight(1f)) { common(shown, listBottom) }
+                            }
+                            Dest.Search -> {
+                                SearchHeader(
+                                    query = state.query,
+                                    onQuery = vm::setQuery,
+                                    recents = state.recents,
+                                    onRecent = vm::setQuery,
+                                    onCommit = vm::commitSearch,
+                                    library = state.library,
+                                    onArtist = { a -> vm.commitSearch(state.query); vm.setQuery(""); homeTab = HomeTab.Artists; jumpArtist = a; dest = Dest.Library },
+                                    onAlbum = { t -> vm.commitSearch(state.query); vm.setQuery(""); homeTab = HomeTab.Albums; jumpAlbum = t.albumId; dest = Dest.Library },
+                                )
+                                Box(Modifier.weight(1f)) { common(HomeTab.Songs, listBottom) }
+                            }
+                            Dest.Playlists -> {
+                                PageTitle("Playlists", hideMod)
+                                Box(Modifier.weight(1f)) { common(HomeTab.Playlists, listBottom) }
+                            }
+                        }
+                    }
                 }
+            }
+
+            if (hasAudio && state.library.isNotEmpty() && !expanded) {
+                Dock(dest, { d -> if (d != Dest.Search) keyboard?.hide(); dest = d }, Modifier.align(Alignment.BottomCenter))
             }
 
             // Mini player <-> full player. The cover flies between the two.
@@ -317,6 +375,8 @@ fun ObsidianApp(vm: PlayerViewModel) {
                     if (s == Stage.Mini) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                             MiniPlayer(
+                                navInset = false,
+                                modifier = Modifier.padding(bottom = dockSpace),
                                 track = t,
                                 previous = state.previous,
                                 next = state.next,
@@ -324,7 +384,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
                                 positionProvider = { position },
                                 durationMs = state.durationMs,
                                 onOpen = {
-                                    if (searchOpen) keyboard?.hide()
+                                    keyboard?.hide()
                                     expanded = true
                                 },
                                 onToggle = vm::togglePlayPause,
@@ -376,10 +436,10 @@ fun ObsidianApp(vm: PlayerViewModel) {
                             onQueuedToTop = vm::moveToTop,
                             onArtist = {
                                 expanded = false
-                                searchOpen = false
                                 vm.setQuery("")
                                 homeTab = HomeTab.Artists
                                 jumpArtist = t.artist
+                                dest = Dest.Library
                             },
                             artModifier = art,
                         )
@@ -404,18 +464,36 @@ fun ObsidianApp(vm: PlayerViewModel) {
                 onDismiss = { menuTrack = null },
                 onAddToPlaylist = { t -> menuTrack = null; pickTrack = t },
                 onGoAlbum = { t ->
-                    if (searchOpen) { searchOpen = false; vm.setQuery(""); keyboard?.hide() }
-                    homeTab = HomeTab.Albums; jumpAlbum = t.albumId
+                    vm.setQuery(""); keyboard?.hide()
+                    homeTab = HomeTab.Albums; jumpAlbum = t.albumId; dest = Dest.Library
                 },
                 onInfo = vm::showInfo,
                 onGoArtist = { t ->
-                    if (searchOpen) { searchOpen = false; vm.setQuery(""); keyboard?.hide() }
-                    homeTab = HomeTab.Artists; jumpArtist = t.artist
+                    vm.setQuery(""); keyboard?.hide()
+                    homeTab = HomeTab.Artists; jumpArtist = t.artist; dest = Dest.Library
                 },
                 onRemoveFromPlaylist = menuPlaylist?.let { pid -> { t: Track -> vm.removeFromPlaylist(pid, t) } },
             )
 
             SongInfoSheet(state.info, onDismiss = vm::hideInfo)
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showSettings,
+                enter = slideInVertically(tween(260)) { it / 8 } + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(200)) { it / 8 } + fadeOut(tween(160)),
+            ) {
+                SettingsScreen(
+                    settings = cfg,
+                    onChange = vm::updateSettings,
+                    library = state.library,
+                    stats = state.stats,
+                    favorites = state.favorites.size,
+                    playlists = state.playlists.size,
+                    versionName = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "",
+                    onRescan = vm::rescan,
+                    onBack = { showSettings = false },
+                )
+            }
 
             PlaylistPicker(
                 track = pickTrack,
@@ -478,6 +556,7 @@ fun ObsidianApp(vm: PlayerViewModel) {
             }
         }
       }
+    }
     }
     }
 }
